@@ -1,0 +1,13 @@
+# Yêu cầu phi chức năng
+> Vị trí viết: Tech Lead · Cập nhật: 2026-12-12 · Phụ thuộc: 01, 06
+
+| ID | Nhóm | Yêu cầu (có số đo) | Điều kiện đo | Cách kiểm tra |
+|---|---|---|---|---|
+| NFR-01 | Tốc độ thao tác bán hàng | Toàn bộ quy trình chọn 3 món (có size và topping), gửi pha chế, thanh toán tiền mặt và mở màn hình in 80mm hoàn tất trong ≤ 30 giây | Dữ liệu seed 4 danh mục, 10 món, 20 bàn; đo trên trình duyệt Chrome kích thước 1280×800 | TC-015, TC-041 |
+| NFR-02 | Hiệu năng API | Thời gian phản hồi p95 cho các API danh sách (`API-08`, `API-22`, `API-36`, `API-37`, `API-38`) ≤ 300 ms; API ghi đơn/thanh toán ≤ 500 ms | Cơ sở dữ liệu có 10.000 đơn hàng và 20 kết nối đồng thời | TC-042 |
+| NFR-03 | Đồng bộ thời gian thực & chịu tải cao điểm | Đơn hàng mới hiển thị trên màn hình quầy pha chế (`SCR-05`) và trạng thái món xong đồng bộ về thu ngân (`SCR-02`, `SCR-03`) trong ≤ 2 giây; chịu tải ổn định 20 kết nối đồng thời giờ cao điểm | 4 quầy thu ngân + 2 màn hình pha chế hoạt động song song trong 15 phút liên tục | TC-022, TC-042 |
+| NFR-04 | Tương thích thiết bị & trình duyệt | Giao diện hiển thị không tràn ngang (`scrollWidth <= innerWidth`), nút bấm tại quầy thu ngân và pha chế cao tối thiểu 44×44 px trên Chrome và Edge 2 bản mới nhất (laptop 1366×768) và Safari iPad (1024×768 ngang, 768×1024 dọc) | Kiểm tra toàn bộ 12 màn hình `SCR-01..SCR-12` | TC-045 |
+| NFR-05 | Khả dụng khi mất mạng tạm thời | Khi mất kết nối mạng trong lúc lên đơn tại `SCR-03`, giỏ đơn nháp tự lưu vào `localStorage` và giữ nguyên 100% dữ liệu đang nhập; khi mạng phục hồi, gửi lại dùng cùng `Idempotency-Key` không tạo đơn trùng | Giả lập ngắt mạng (offline) giữa thao tác lên đơn rồi kết nối lại trên Playwright | TC-014, TC-043 |
+| NFR-06 | Độ ổn định liên tục | Hệ thống web và luồng SSE chạy liên tục 16 giờ mỗi ngày (06:30–22:30) không rò rỉ bộ nhớ (RSS tăng < 20% sau 8 giờ chạy tải mô phỏng) và tự động kết nối lại SSE trong ≤ 5 giây sau khi ngắt kết nối | Chạy kiểm tra ngắt/nối lại SSE và theo dõi bộ nhớ trong môi trường staging | TC-046 |
+| NFR-07 | Sao lưu & khôi phục dữ liệu | Thực hiện sao lưu tự động cơ sở dữ liệu hằng ngày lúc 03:00 giờ Việt Nam, lưu giữ 30 bản gần nhất; cam kết RPO ≤ 24 giờ và RTO ≤ 2 giờ | Chạy kịch bản sao lưu và phục hồi trên DB trống (OD-03) | TC-044 |
+| NFR-08 | Giám sát, log & kiểm tra sức khỏe | Endpoint kiểm tra sức khỏe `API-01` phản hồi trong ≤ 100 ms; toàn bộ log ứng dụng xuất định dạng JSON có `requestId` và lưu giữ tối thiểu 30 ngày, không chứa mật khẩu hay PIN | Kiểm tra đầu ra stdout log khi chạy luồng đăng nhập, duyệt PIN và tạo đơn | TC-001, TC-047 |
