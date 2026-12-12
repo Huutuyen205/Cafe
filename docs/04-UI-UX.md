@@ -80,7 +80,7 @@ flowchart TD
 ### SCR-02: Sơ đồ bàn
 - **Vai trò được vào:** Chủ quán, Quản lý, Thu ngân · **User story:** US-03, US-05 · **Đường dẫn:** `/ban`
 - **Mục đích:** Quan sát trạng thái toàn bộ 20 bàn, tổng tiền tạm tính của bàn đang phục vụ và chọn bàn hoặc đơn mang đi để lên món.
-- **Bố cục:** Thanh trên cùng cố định (menu điều hướng theo vai trò, trạng thái ca hiện tại `"Ca đang mở"` hoặc `"Chưa mở ca"`, nút `"Mang đi"` nổi bật, nút `"Đăng xuất"`). Vùng chính hiển thị thẻ bộ lọc nhanh (`Tất cả`, `Trống`, `Có khách`) và lưới thẻ bàn (4 cột trên máy tính bảng `1024 px`, 5 cột trên laptop `≥ 1280 px`). Mỗi thẻ bàn cao tối thiểu 110 px gồm Tên bàn, nhãn `Trống` hoặc `Có khách`, tổng tiền tạm tính và huy hiệu số món đã xong (`Xong x/y`).
+- **Bố cục:** Thanh trên cùng cố định (menu điều hướng theo vai trò, trạng thái ca hiện tại `"Ca đang mở"` hoặc `"Chưa mở ca"`, nút `"Mang đi"` nổi bật, nút `"Đăng xuất"`). Vùng chính gồm: (1) Dải `"Đơn mang đi đang mở"` hiển thị các đơn `Mang đi` chưa thanh toán (mã đơn, tổng tiền, số món xong `x/y`) để quay lại thanh toán; (2) Thẻ bộ lọc nhanh (`Tất cả`, `Trống`, `Có khách`) và lưới thẻ bàn (4 cột trên máy tính bảng `1024 px`, 5 cột trên laptop `≥ 1280 px`). Mỗi thẻ bàn cao tối thiểu 110 px gồm Tên bàn, nhãn `Trống` hoặc `Có khách`, tổng tiền tạm tính và huy hiệu số món đã xong (`Xong x/y`).
 - **Thành phần:**
 | Thành phần | Loại | Nội dung / dữ liệu | Hành vi khi tương tác | Khi nào vô hiệu / ẩn |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ flowchart TD
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
 |---|---|---|---|---|
-| Mở màn hình | API-07, API-08 | `include_inactive=false` | `shift`, `items[]` (trạng thái bàn, tổng tiền, số món xong) | Khi nhận sự kiện SSE `order_updated` từ API-21 hoặc mỗi 15 giây |
+| Mở màn hình | API-07, API-08 | `include_inactive=false` | `shift`, `approvers[]`, `items[]` (trạng thái bàn), `takeaway_orders[]` (đơn mang đi đang mở) | Khi nhận sự kiện SSE `order_updated` từ API-21 hoặc mỗi 15 giây |
 | Kết nối thời gian thực | API-21 | Không có | Sự kiện `order_updated`, `menu_updated` | Tự kết nối lại sau 5 giây nếu mất mạng |
 | Bấm "Đăng xuất" | API-03 | Không có | `success` (chuyển về SCR-01) | — |
   - **Xử lý lỗi:** `ERR-401` → chuyển về SCR-01 kèm thông báo phiên hết hạn (CLV-17); `ERR-403` → chuyển về SCR-05; lỗi mạng/`ERR-500` → giữ lưới bàn cũ kèm nút `"Thử lại"`.
@@ -121,7 +121,7 @@ flowchart TD
 | Thẻ món trên lưới | Card button | Tên món, giá size mặc định | Bấm mở hộp chọn Size/Topping/Ghi chú (hoặc thêm nhanh nếu chỉ có 1 size và không chọn topping) | Vô hiệu khi `is_available = false` (hiện nhãn `"Hết hàng"`) |
 | Nút Gửi pha chế | Button primary | `"Gửi pha chế (n món)"` | Gửi đơn mới hoặc thêm món vào đơn mở với `Idempotency-Key` | Vô hiệu khi chưa có món nháp nào hoặc đang gửi |
 | Nút Tách bàn / Gộp bàn | Button outline | `"Tách bàn"` / `"Gộp bàn"` | Mở hộp thoại chọn bàn đích và món cần tách (khi tách) | Ẩn/vô hiệu với đơn `Mang đi` hoặc đơn chưa gửi pha chế |
-| Nút Giảm giá | Button outline | `"Giảm giá"` | Mở hộp thoại nhập `%` hoặc `đ`, lý do và PIN Quản lý/Chủ quán | Vô hiệu khi đơn chưa có món nào |
+| Nút Giảm giá | Button outline | `"Giảm giá"` | Mở hộp thoại nhập `%` hoặc `đ`, lý do, chọn `approver_id` + PIN (nếu là Thu ngân) và nút `"Gỡ giảm giá"` (gửi `discount_value = 0`) | Vô hiệu khi đơn chưa có món nào |
 | Nút Hủy món / Hủy đơn | Button danger | `"Hủy món"` / `"Hủy đơn"` | Mở hộp thoại nhập lý do 3–200 ký tự (và PIN nếu cần) | Vô hiệu khi đơn đã thanh toán |
 | Nút Thanh toán | Button accent | `"Thanh toán (F9)"` | Mở hộp thoại chọn Tiền mặt (có các nút mệnh giá gợi ý + tính tiền thối), Chuyển khoản QR (hiện mã VietQR), Thẻ | Vô hiệu khi đơn chưa gửi pha chế hoặc không còn món chưa hủy (hoặc còn món nháp chưa gửi sẽ nhắc gửi trước) |
 - **Trạng thái:**
@@ -133,21 +133,21 @@ flowchart TD
 | Không có quyền | Vai trò `Pha chế` bị chuyển về `SCR-05` kèm `"Bạn không có quyền truy cập trang này"` |
 | Có dữ liệu | Đầy đủ lưới món, danh sách món nháp/đã gửi, trạng thái pha chế đồng bộ trực tiếp |
 - **Xác nhận và thông báo:**
-  - Hộp thoại Hủy đơn: tiêu đề `"Xác nhận hủy toàn bộ đơn"`, ô nhập lý do bắt buộc, ô PIN 6 số Quản lý/Chủ quán, nút `"Xác nhận hủy"`.
-  - Toast thành công: `"Đã gửi order sang quầy pha chế"`, `"Đã áp dụng giảm giá"`, `"Đã tách bàn thành công"`, `"Đã gộp bàn thành công"`, `"Đã hủy món"`, `"Thanh toán thành công"`.
+  - Hộp thoại Hủy đơn: tiêu đề `"Xác nhận hủy toàn bộ đơn"`, ô nhập lý do bắt buộc, ô chọn người duyệt + PIN 6 số (khi là Thu ngân), nút `"Xác nhận hủy"`.
+  - Toast thành công: `"Đã gửi order sang quầy pha chế"`, `"Đã áp dụng giảm giá"`, `"Đã gỡ giảm giá cũ do thay đổi món"`, `"Đã tách bàn thành công"`, `"Đã gộp bàn thành công"`, `"Đã hủy món"`, `"Thanh toán thành công"`.
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
 |---|---|---|---|---|
-| Mở màn hình | API-07, API-22, API-08, API-10 | `orderId` (nếu bàn đang `occupied`) | `shift`, `categories[]`, `items[]`, `toppings[]`, `order` | Khi nhận SSE `order_updated` hoặc `menu_updated` từ API-21 |
-| Bấm "Gửi pha chế" | API-09 hoặc API-11 | Body đơn mới hoặc thêm món + `Idempotency-Key` | `order` | Xóa nháp cục bộ sau khi thành công |
-| Bấm "Xác nhận giảm giá" | API-12 | `{ version, discount_type, discount_value, discount_reason, approver_pin }` + `Idempotency-Key` | `order` | Cập nhật đơn ngay sau khi trả 200 |
+| Mở màn hình | API-07, API-22, API-08, API-10 | `orderId` (nếu bàn đang `occupied` hoặc mở đơn mang đi) | `shift`, `approvers[]`, `categories[]`, `items[]`, `toppings[]`, `order`, `qr_config` | Khi nhận SSE `order_updated` hoặc `menu_updated` từ API-21 |
+| Bấm "Gửi pha chế" | API-09 hoặc API-11 | Body đơn mới hoặc thêm món + `Idempotency-Key` | `order`, `qr_config`, `shop_info` | Xóa nháp cục bộ sau khi thành công |
+| Bấm "Xác nhận giảm giá" / "Gỡ giảm giá" | API-12 | `{ version, discount_type, discount_value, discount_reason, approver_id?, approver_pin? }` + `Idempotency-Key` | `order` | Cập nhật đơn ngay sau khi trả 200 |
 | Bấm "Thanh toán" | API-13 | `{ version, payment_method, cash_received_vnd }` + `Idempotency-Key` | `order.id` (chuyển sang SCR-04) | — |
 | Bấm "Tách bàn" / "Gộp bàn" | API-14 / API-15 | `{ version, target_table_id, items? }` + `Idempotency-Key` | `source_order`, `target_order` | Làm mới đơn hiện tại và sơ đồ bàn |
-| Bấm "Hủy đơn" / "Hủy món" | API-16 / API-17 | `{ version, cancel_reason, approver_pin? }` + `Idempotency-Key` | `order` | Làm mới đơn ngay sau khi trả 200 |
+| Bấm "Hủy đơn" / "Hủy món" | API-16 / API-17 | `{ version, cancel_reason, approver_id?, approver_pin? }` + `Idempotency-Key` | `order` | Làm mới đơn ngay sau khi trả 200 |
   - **Xử lý lỗi:** `ERR-001` → hiện lỗi dưới từng ô; `ERR-401` → giữ nháp ở `localStorage` và chuyển SCR-01; `ERR-403` → hiện `"Mã PIN duyệt của Quản lý không chính xác"`; `ERR-409` → hiện thông báo xung đột ở mục 6 và tải lại `API-10`; `ERR-429` → khóa nhập PIN 15 phút; `ERR-601`/`ERR-603`/`ERR-605`/`ERR-606`/`ERR-608`/`ERR-610` → hiện thông báo tiếng Việt tương ứng; lỗi mạng → giữ nguyên giỏ nháp và dùng cùng `Idempotency-Key` khi bấm thử lại.
   - **Chống bấm hai lần:** Mọi nút ghi (`Gửi pha chế`, `Thanh toán`, `Xác nhận giảm giá`, `Tách bàn`, `Gộp bàn`, `Hủy`) vô hiệu từ lúc bấm đến khi xong và đính kèm `Idempotency-Key` (UUID v4).
   - **Trạng thái cục bộ:** Giỏ nháp theo bàn (`pos_draft_<tableId_or_takeaway>`) lưu trong `localStorage`, từ khóa tìm món, danh mục đang chọn, `pendingIdempotencyKey`.
-  - **Kiểm tra phía giao diện:** Kiểm tra số lượng 1–50, `cash_received_vnd >= total_vnd`, `cancel_reason` 3–200 ký tự, `approver_pin` đúng 6 chữ số; nếu bấm "Thanh toán (F9)" khi vẫn còn món nháp chưa gửi thì hiện thông báo `"Còn món nháp chưa gửi pha chế. Vui lòng gửi pha chế hoặc xóa món nháp trước khi thanh toán."`; máy chủ kiểm tra lại toàn bộ.
+  - **Kiểm tra phía giao diện:** Kiểm tra số lượng 1–50, `cash_received_vnd >= total_vnd`, `cancel_reason` 3–200 ký tự, `approver_id` và `approver_pin` 6 chữ số (khi vai trò `cashier`); nếu bấm "Thanh toán (F9)" khi vẫn còn món nháp chưa gửi thì hiện thông báo `"Còn món nháp chưa gửi pha chế. Vui lòng gửi pha chế hoặc xóa món nháp trước khi thanh toán."`; máy chủ kiểm tra lại toàn bộ.
 
 ### SCR-04: Hóa đơn in nhiệt 80mm
 - **Vai trò được vào:** Chủ quán, Quản lý, Thu ngân · **User story:** US-07 · **Đường dẫn:** `/hoa-don/[id]`
@@ -170,7 +170,7 @@ flowchart TD
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
 |---|---|---|---|---|
-| Mở màn hình | API-10 | `id` (từ URL) | `order` (các dòng món snapshot, tổng tiền, tiền thối, thu ngân) | Khi tải trang |
+| Mở màn hình | API-10 | `id` (từ URL) | `order` (các dòng món snapshot, tổng tiền, tiền thối, thu ngân) và `shop_info` (`name`, `address`) | Khi tải trang |
   - **Xử lý lỗi:** `ERR-401` → chuyển SCR-01; `ERR-403` → chuyển SCR-05; `ERR-404` → hiện `"Không tìm thấy hóa đơn yêu cầu."`; lỗi mạng/`ERR-500` → hiện `"Không tải được thông tin hóa đơn. [Thử lại]"`.
   - **Chống bấm hai lần:** Không có thao tác ghi dữ liệu.
   - **Trạng thái cục bộ:** Cờ đã gọi hộp thoại `window.print()` lần đầu.
@@ -193,7 +193,7 @@ flowchart TD
 | Rỗng | `"Hiện chưa có đơn nào cần pha chế."` |
 | Lỗi tải | `"Mất kết nối tới máy chủ pha chế. Hệ thống đang tự động thử kết nối lại"` kèm nút `[Tải lại ngay]` |
 | Không có quyền | Vai trò `Thu ngân` truy cập bị chuyển về `SCR-02` kèm `"Bạn không có quyền truy cập trang này"` |
-| Có dữ liệu | Các phiếu đơn có ít nhất 1 món `Chờ` hoặc `Đang làm`, tự cập nhật khi có đơn mới hoặc hủy món; khi mọi món trong đơn đều đã `Xong` hoặc `Đã hủy`, thẻ đơn tự động rời khỏi màn hình pha chế |
+| Có dữ liệu | Các phiếu đơn thuộc trạng thái `open` hoặc `paid` có ít nhất 1 món `Chờ` hoặc `Đang làm`, tự cập nhật khi có đơn mới hoặc hủy món; khi mọi món trong đơn đều đã `Xong` hoặc `Đã hủy`, thẻ đơn tự động rời khỏi màn hình pha chế |
 - **Xác nhận và thông báo:** Toast `"Đã cập nhật món sang Đang làm"`, `"Đã hoàn thành món"`, `"Đã tắt món: <tên món>"`.
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
@@ -279,6 +279,7 @@ flowchart TD
 |---|---|---|---|---|
 | Nút Thêm danh mục / Topping | Button primary | `"+ Thêm danh mục"` / `"+ Thêm topping"` | Mở hộp thoại nhập liệu | Không bao giờ vô hiệu |
 | Nút Lưu | Button primary | `"Lưu"` | Gọi `API-23`/`API-24` hoặc `API-28`/`API-29` | Vô hiệu khi đang gửi |
+| Nút Xóa danh mục / Topping | Button danger | `"Xóa"` | Mở hộp thoại xác nhận rồi gọi `API-24` (`delete: true`) hoặc `API-29` (`delete: true`) | Vô hiệu khi đang xử lý |
 - **Trạng thái:**
 | Trạng thái | Hiển thị (nguyên văn) |
 |---|---|
@@ -287,13 +288,13 @@ flowchart TD
 | Lỗi tải | `"Không tải được danh mục và topping. [Thử lại]"` |
 | Không có quyền | `Thu ngân` chuyển `SCR-02`, `Pha chế` chuyển `SCR-05` kèm `"Bạn không có quyền truy cập trang này"` |
 | Có dữ liệu | Hiển thị đầy đủ danh mục theo `sort_order` và topping |
-- **Xác nhận và thông báo:** Toast `"Đã lưu danh mục"` và `"Đã lưu topping"`.
+- **Xác nhận và thông báo:** Hộp xác nhận xóa danh mục/topping: `"Xác nhận xóa"`, nội dung `"Chỉ xóa được danh mục không còn món đang bán. Tiếp tục?"` hoặc `"Topping sẽ bị ẩn khỏi thực đơn, hóa đơn cũ vẫn giữ nguyên. Tiếp tục?"`. Toast `"Đã lưu danh mục"`, `"Đã lưu topping"`, `"Đã xóa danh mục"`, `"Đã xóa topping"`.
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
 |---|---|---|---|---|
-| Mở màn hình | API-22 | `include_inactive=true` | `categories[]`, `toppings[]` | Sau khi tạo hoặc cập nhật danh mục/topping |
-| Lưu danh mục mới / sửa | API-23 / API-24 | `{ name, sort_order, is_active, delete? }` | `category` | Tải lại `API-22` |
-| Lưu topping mới / sửa | API-28 / API-29 | `{ name, price_vnd, is_available, delete? }` | `topping` | Tải lại `API-22` |
+| Mở màn hình | API-22 | `include_inactive=true` | `categories[]`, `toppings[]` | Sau khi tạo, cập nhật hoặc xóa danh mục/topping |
+| Lưu hoặc xóa danh mục | API-23 / API-24 | `{ name, sort_order, is_active, delete? }` | `category` | Tải lại `API-22` |
+| Lưu hoặc xóa topping | API-28 / API-29 | `{ name, price_vnd, is_available, delete? }` | `topping` | Tải lại `API-22` |
   - **Xử lý lỗi:** `ERR-001` → hiện lỗi dưới từng trường; `ERR-401` → chuyển SCR-01; `ERR-403` → chuyển SCR-02; `ERR-409` → hiện thông báo tên đã tồn tại hoặc danh mục đang có món; lỗi mạng → giữ dữ liệu hộp thoại.
   - **Chống bấm hai lần:** Nút "Lưu" trong hộp thoại vô hiệu đến khi có kết quả.
   - **Trạng thái cục bộ:** Tab đang mở (Danh mục / Topping), dữ liệu biểu mẫu hộp thoại.
@@ -405,7 +406,7 @@ flowchart TD
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |
 |---|---|---|---|---|
-| Mở màn hình / Lọc / Chuyển trang | API-38 | `from_date`, `to_date`, `type`, `actor_id`, `page=1&page_size=20` | `items[]`, `total` | Khi đổi bộ lọc hoặc chuyển trang |
+| Mở màn hình / Lọc / Chuyển trang | API-38, API-33 | `from_date`, `to_date`, `type`, `actor_id`, `page=1&page_size=20` | `items[]`, `total`, danh sách nhân viên cho bộ lọc `actor_id` | Khi đổi bộ lọc hoặc chuyển trang |
   - **Xử lý lỗi:** `ERR-001` → hiện thông báo lọc ngày không hợp lệ; `ERR-401` → chuyển SCR-01; `ERR-403` → chuyển SCR-02; lỗi mạng/`ERR-500` → hiện `"Không tải được danh sách đơn đã hủy. [Thử lại]"`.
   - **Chống bấm hai lần:** Khóa nút phân trang và bộ lọc trong lúc tải.
   - **Trạng thái cục bộ:** `from_date`, `to_date`, `type`, `actor_id`, `page`.
@@ -416,7 +417,7 @@ flowchart TD
 - **Hộp thoại xác nhận (`ConfirmDialog`):** Tiêu đề rõ hành động, nội dung giải thích hậu quả, nút Hủy (xám viền) bên trái, nút Xác nhận (nâu đậm hoặc đỏ khi xóa/hủy) bên phải cao `44 px`; khóa nút xác nhận và hiện vòng quay khi đang gọi API.
 - **Thông báo nổi (`Toast`):** Tự ẩn sau `3,5 giây`, đặt góc trên bên phải màn hình, có nút đóng.
 - **Ô nhập tiền VND (`MoneyInput`):** Chỉ cho gõ chữ số `0–9`, tự định dạng dấu chấm phân cách nghìn khi rời ô, kèm 4 nút gợi ý mệnh giá nhanh khi thanh toán tiền mặt (`50.000`, `100.000`, `200.000`, `500.000`).
-- **Hộp thoại duyệt PIN (`PinApprovalModal`):** Dùng chung cho Giảm giá (`SCR-03`) và Hủy món/Hủy đơn (`SCR-03`), gồm 6 ô hoặc ô nhập PIN che ký tự `******`, bắt buộc nhập lý do trước khi xác nhận.
+- **Hộp thoại duyệt PIN (`PinApprovalModal`):** Dùng chung cho Giảm giá (`SCR-03`) và Hủy món/Hủy đơn (`SCR-03`), hiển thị danh sách chọn nhanh người duyệt (`approver_id` từ `approvers[]` gồm `Quản lý`/`Chủ quán`), ô nhập PIN che ký tự `******` (`approver_pin`), và ô nhập lý do bắt buộc trước khi xác nhận (khi người đang đăng nhập là `Quản lý` hoặc `Chủ quán`, ẩn chọn người duyệt và PIN, chỉ cần nhập lý do và bấm xác nhận).
 - **Phân trang chuẩn (`PaginationBar`, CLV-07):** Mặc định `20` dòng/trang, tối đa `100` dòng/trang; sắp xếp mặc định mới nhất trước (`created_at DESC`) cho đơn/ca/nhật ký hủy và `sort_order ASC` cho danh mục/bàn/món.
 
 ## 6. Văn bản giao diện dùng chung

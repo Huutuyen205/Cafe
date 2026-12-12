@@ -4,10 +4,10 @@
 ## 1. Quy ước chung
 - **Base URL:** `/api/v1` (Next.js App Router Route Handlers).
 - **Quy ước trường JSON:** `snake_case` (thống nhất trực tiếp với tên cột ở `05-DATABASE.md` theo `06-KIEN-TRUC.md`).
-- **Xác thực:** Cookie phiên `cafe_session` (`HttpOnly; Secure; SameSite=Lax`). Mọi endpoint từ `API-03` trở đi kiểm tra phiên hợp lệ và vai trò nhân viên ở máy chủ trước khi xử lý.
+- **Xác thực:** Cookie phiên `cafe_session` (`HttpOnly; SameSite=Lax`, bật cờ `Secure` khi `APP_URL` dùng `https://`). Mọi endpoint từ `API-03` trở đi kiểm tra phiên hợp lệ và vai trò nhân viên ở máy chủ trước khi xử lý.
 - **Thời gian & Tiền tệ:** Thời gian JSON theo chuẩn ISO 8601 UTC (`"2026-12-12T10:15:00.000Z"`); tiền tệ là số nguyên `VND` (`BIGINT`).
 - **Phân trang chuẩn (`CLV-07`):** Tham số `page` (mặc định `1`), `page_size` (mặc định `20`, tối đa `100`); kết quả trả `{ items, total, page, page_size }`.
-- **Chống bấm hai lần (`CLV-03`):** Các endpoint ghi giao dịch (`API-05`, `API-06`, `API-09`, `API-11`..`API-17`) bắt buộc gửi header `Idempotency-Key` (UUID v4) được lưu trong `idempotency_keys` (24 giờ).
+- **Chống bấm hai lần (`CLV-03`):** Các endpoint ghi giao dịch (`API-05`, `API-06`, `API-09`, `API-11`..`API-17`) bắt buộc gửi header `Idempotency-Key` (chuẩn UUID v4) được lưu trong `idempotency_keys` kèm `request_hash` (SHA-256 body, hạn 24 giờ). Giao dịch luôn khóa bằng `pg_advisory_xact_lock`, dọn khóa đã hết hạn trước khi chèn; gửi lại cùng key với cùng payload trả nguyên kết quả `2xx` đã lưu (khác payload trả `ERR-409`, kết quả lỗi `4xx`/`5xx` không được lưu cache).
 
 ## 2. Định dạng lỗi chung
 Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu trúc duy nhất:
@@ -112,7 +112,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 { "user": { "id": "uuid", "username": "thungan01", "full_name": "Lê Minh Châu", "role": "cashier" } }
 ```
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401` (`"Tên đăng nhập hoặc mật khẩu không đúng"`), `ERR-429`, `ERR-500`.
-- **Ghi vào DB:** Transaction cập nhật `users` (`failed_login_attempts`, `locked_until`) và chèn `sessions`. · **Idempotent:** Không.
+- **Ghi vào DB:** Transaction kiểm tra và cập nhật `login_rate_limits` (`username:client_ip`) cùng `users` (`failed_login_attempts`, `first_failed_login_at`, `locked_until` — tự reset bộ đếm nếu quá 15 phút; lần sai thứ 5 khóa 15 phút trả `ERR-429`) và chèn `sessions`. · **Idempotent:** Không.
 
 ### API-03: POST `/api/v1/auth/logout`
 - **Quyền:** Mọi vai trò đã đăng nhập · **US:** US-01
@@ -129,7 +129,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 { "user": { "id": "uuid", "username": "thungan01", "full_name": "Lê Minh Châu", "role": "cashier" } }
 ```
 - **Lỗi có thể trả:** `ERR-401`, `ERR-500`.
-- **Ghi vào DB:** Cập nhật `sessions.last_activity_at`. · **Idempotent:** Có.
+- **Ghi vào DB:** Cập nhật `sessions.last_activity_at` (chỉ cập nhật khi có thao tác mở trang hoặc tương tác chủ động, không gia hạn bằng polling nền 15 giây hay heartbeat SSE). · **Idempotent:** Có.
 
 ### API-05: POST `/api/v1/shifts/open`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-02 · **BR:** BR-03, BR-10
@@ -162,7 +162,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-07: GET `/api/v1/shifts/current`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-02, US-14
 - **Request:** Không có.
-- **Response 200:** `{ "shift": { "id": "uuid", "status": "open", "opening_cash_vnd": 500000, "cash_sales_vnd": 600000, "qr_sales_vnd": 300000, "card_sales_vnd": 100000, "paid_orders_count": 12, "open_orders_count": 2, "opened_by_name": "Lê Minh Châu", "opened_at": "2026-12-12T00:00:00.000Z", "version": 1 } }` (hoặc `{ "shift": null }` nếu chưa mở ca).
+- **Response 200:** `{ "shift": { "id": "uuid", "status": "open", "opening_cash_vnd": 500000, "cash_sales_vnd": 600000, "qr_sales_vnd": 300000, "card_sales_vnd": 100000, "paid_orders_count": 12, "open_orders_count": 2, "opened_by_name": "Lê Minh Châu", "opened_at": "2026-12-12T00:00:00.000Z", "version": 1 }, "approvers": [{ "id": "uuid", "full_name": "Trần Thị Bình (Quản lý)", "role": "manager" }] }` (hoặc `shift: null` kèm `approvers` nếu chưa mở ca).
 - **Lỗi có thể trả:** `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
@@ -184,6 +184,16 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
       "items_total_count": 3,
       "items_done_count": 2
     }
+  ],
+  "takeaway_orders": [
+    {
+      "id": "uuid",
+      "order_number": "CF-20261212-0003",
+      "total_vnd": 45000,
+      "items_total_count": 2,
+      "items_done_count": 1,
+      "created_at": "2026-12-12T08:25:00.000Z"
+    }
   ]
 }
 ```
@@ -198,25 +208,9 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `order_type` | enum | Có | `dine_in` hoặc `takeaway` |
 | `table_id` | uuid | Có nếu `dine_in` | Bàn tồn tại và `is_active = true`; `null` nếu `takeaway` |
 | `items` | array | Có | `1..30` phần tử, mỗi phần tử `{ menu_item_size_id: uuid, topping_ids: uuid[] (0..10), quantity: int (1..50), note?: string (<= 150) }` |
-- **Response 201:**
-```json
-{
-  "order": {
-    "id": "uuid",
-    "order_number": "CF-20261212-0001",
-    "status": "open",
-    "order_type": "dine_in",
-    "table_id": "uuid",
-    "subtotal_vnd": 95000,
-    "discount_vnd": 0,
-    "total_vnd": 95000,
-    "version": 1,
-    "items": []
-  }
-}
-```
+- **Response 201:** Trả đầy đủ `{ "order": <đối tượng order đầy đủ như API-10>, "qr_config": { "bank_bin": "970415", "account_no": "1122334455", "account_name": "QUAN CAFE MOC" }, "shop_info": { "name": "Xưởng Cafe Mộc", "address": "18/4 Nguyễn Văn Tráng, Q.1, TP.HCM" } }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-409` (bàn vừa có đơn mở khác), `ERR-601`, `ERR-603`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction đọc ca `open`, đọc snapshot giá từ `menu_items`/`menu_item_sizes`/`toppings`, chèn `orders`, `order_items`, `order_item_toppings`, `idempotency_keys`; phát SSE sự kiện `order_updated`. · **Idempotent:** Có (qua `Idempotency-Key`).
+- **Ghi vào DB:** Transaction khóa ca `open` bằng `SELECT id FROM shifts WHERE status = 'open' FOR SHARE` (ngăn write skew với `API-06`), dùng `pg_advisory_xact_lock` theo ngày Việt Nam để sinh `order_number`, đọc snapshot giá từ `menu_items`/`menu_item_sizes`/`toppings`, chèn `orders`, `order_items`, `order_item_toppings`, `idempotency_keys`; phát SSE sự kiện `order_updated`. · **Idempotent:** Có (qua `Idempotency-Key`).
 
 ### API-10: GET `/api/v1/orders/[id]`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-05, US-07, US-10
@@ -259,36 +253,38 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
       }
     ]
   },
-  "qr_config": { "bank_bin": "970415", "account_no": "1122334455", "account_name": "QUAN CAFE MOC" }
+  "qr_config": { "bank_bin": "970415", "account_no": "1122334455", "account_name": "QUAN CAFE MOC" },
+  "shop_info": { "name": "Xưởng Cafe Mộc", "address": "18/4 Nguyễn Văn Tráng, Q.1, TP.HCM" }
 }
 ```
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
 ### API-11: POST `/api/v1/orders/[id]/items`
-- **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-05 · **BR:** BR-01, BR-08, BR-10
+- **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-05 · **BR:** BR-01, BR-05, BR-08, BR-10
 - **Request:** Header `Idempotency-Key` bắt buộc.
 | Trường | Kiểu | Bắt buộc | Ràng buộc (khớp 02) |
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` |
 | `items` | array | Có | `1..30` phần tử cấu trúc giống `API-09` |
-- **Response 200:** Trả đối tượng `order` đã cập nhật `subtotal_vnd`, `discount_vnd`, `total_vnd`, `version` mới và danh sách `items`.
+- **Response 200:** Trả `{ "order": <đối tượng order đầy đủ như API-10> }` với `subtotal_vnd`, `discount_vnd`, `total_vnd`, `version` mới và danh sách `items`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-603`, `ERR-605`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `orders` `FOR UPDATE`, kiểm tra `status = 'open'` và `version`, chèn `order_items` & `order_item_toppings`, tính lại tiền đơn và lưu `idempotency_keys`; phát SSE. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction khóa `orders` `FOR UPDATE`, kiểm tra `status = 'open'` và `version`, chèn `order_items` & `order_item_toppings`; nếu đơn đang có `discount_vnd > 0` thì đặt lại 5 cột `discount_*` về `0`/`NULL` và ghi `audit_logs` (`reset_discount_on_modify`) theo `BR-05`; tính lại `subtotal_vnd` và `total_vnd`, lưu `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
 ### API-12: POST `/api/v1/orders/[id]/discount`
-- **Quyền:** Chủ quán, Quản lý, Thu ngân (bắt buộc PIN Quản lý/Chủ quán theo BR-05) · **US:** US-06 · **BR:** BR-01, BR-05, BR-14
+- **Quyền:** Chủ quán, Quản lý, Thu ngân (Thu ngân bắt buộc chọn `approver_id` và nhập `approver_pin` theo BR-05) · **US:** US-06 · **BR:** BR-01, BR-05, BR-14
 - **Request:** Header `Idempotency-Key` bắt buộc.
 | Trường | Kiểu | Bắt buộc | Ràng buộc (khớp 02) |
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` |
 | `discount_type` | enum | Có | `percent` hoặc `amount` |
-| `discount_value` | integer | Có | `percent`: `1..100`; `amount`: `1000..subtotal_vnd` (hoặc `0` để gỡ giảm giá) |
+| `discount_value` | integer | Có | `0` (để gỡ giảm giá) hoặc `percent`: `1..100`; `amount`: `1000..subtotal_vnd` |
 | `discount_reason` | string | Có | `3..200` ký tự |
-| `approver_pin` | string | Có | `^[0-9]{6}$` khớp `pin_hash` của `manager`/`owner` |
-- **Response 200:** Trả đối tượng `order` với `discount_vnd`, `total_vnd`, `version` mới.
+| `approver_id` | uuid | Có nếu vai trò `cashier` | Tài khoản `manager`/`owner` đang `is_active = true` |
+| `approver_pin` | string | Có nếu vai trò `cashier` | `^[0-9]{6}$` khớp `pin_hash` của `approver_id` |
+- **Response 200:** Trả `{ "order": <đối tượng order đầy đủ như API-10> }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403` (`"Mã PIN duyệt của Quản lý không chính xác"`), `ERR-404`, `ERR-409`, `ERR-429`, `ERR-605`, `ERR-608`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction xác minh PIN (cập nhật bộ đếm sai PIN trên `users`), khóa `orders`, tính lại `discount_vnd`/`total_vnd`, ghi `audit_logs` (`action = 'apply_discount'`) và `idempotency_keys`. · **Idempotent:** Có.
+- **Ghi vào DB:** Nếu vai trò là `cashier`, xác minh `approver_pin` với `approver_id` (đếm và khóa theo cửa sổ 15 phút dùng `first_failed_pin_at`, `failed_pin_attempts`, `pin_locked_until` trên `users` với commit tách riêng để không mất bộ đếm khi rollback, lần sai thứ 5 trả `ERR-429`; khi `manager`/`owner` tự thực hiện thì `approved_by = current_user.id`). Sau đó khóa `orders`, tính `discount_vnd`/`total_vnd` (hoặc gỡ về `0`/`NULL` nếu `discount_value = 0`), ghi `audit_logs` (`action = 'apply_discount'`) và `idempotency_keys`. · **Idempotent:** Có.
 
 ### API-13: POST `/api/v1/orders/[id]/pay`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-07 · **BR:** BR-06, BR-10
@@ -309,10 +305,10 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` |
 | `target_table_id` | uuid | Có | Bàn đang `available`, `is_active = true` |
-| `items` | array | Có | `1..30` phần tử `{ order_item_id: uuid, quantity: int (>= 1) }` |
-- **Response 200:** Trả `{ "source_order": <đối tượng order như API-10>, "target_order": <đối tượng order như API-10> }`.
+| `items` | array | Có | `1..30` phần tử `{ order_item_id: uuid, quantity: int (>= 1) }`, không trùng `order_item_id` |
+- **Response 200:** Trả `{ "source_order": <đối tượng order đầy đủ như API-10>, "target_order": <đối tượng order đầy đủ như API-10> }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-605`, `ERR-606`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `orders` nguồn + `cafe_tables` đích, tạo đơn mới tại bàn đích, di chuyển hoặc tách số lượng dòng `order_items` + `order_item_toppings` giữ nguyên `kitchen_status`, tính lại tổng tiền hai đơn, lưu `idempotency_keys`; phát SSE. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction khóa `orders` nguồn + `cafe_tables` đích, dùng `pg_advisory_xact_lock` sinh `order_number` mới tại bàn đích, di chuyển hoặc tách số lượng dòng `order_items` kèm sao chép đầy đủ `order_item_toppings` và giữ nguyên `kitchen_status`, đặt lại 5 cột `discount_*` về mặc định/NULL trên đơn nguồn, tính lại tổng tiền hai đơn, ghi `audit_logs` (`split_order`) và `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
 ### API-15: POST `/api/v1/orders/[id]/merge`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-05 · **BR:** BR-04, BR-10
@@ -321,37 +317,39 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` của đơn nguồn |
 | `target_table_id` | uuid | Có | Khác bàn nguồn và đang có đơn `open` |
-- **Response 200:** Trả `{ "target_order": <đối tượng order như API-10>, "merged_from_order_id": "uuid" }`.
+- **Response 200:** Trả `{ "target_order": <đối tượng order đầy đủ như API-10>, "merged_from_order_id": "uuid" }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-605`, `ERR-606`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa 2 đơn `open` theo thứ tự ID tăng dần, chuyển các `order_items` chưa hủy sang `target_order`, đóng đơn nguồn (`status = 'cancelled'`, `cancel_reason = 'Gộp vào <tên bàn đích>'`), tính lại tiền đơn đích, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction khóa 2 đơn `open` theo thứ tự ID tăng dần, chuyển các `order_items` chưa hủy sang `target_order`, đóng đơn nguồn thành `status = 'merged'` kèm `merged_into_order_id = target_order.id` (không đặt `'cancelled'`), đặt lại 5 cột `discount_*` về `0`/`NULL` trên đơn đích, tính lại tổng tiền đơn đích, ghi `audit_logs` (`merge_orders`) + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
 ### API-16: POST `/api/v1/orders/[id]/cancel`
-- **Quyền:** Chủ quán, Quản lý, Thu ngân (Thu ngân bắt buộc PIN Quản lý/Chủ quán theo BR-07) · **US:** US-08 · **BR:** BR-07, BR-14
+- **Quyền:** Chủ quán, Quản lý, Thu ngân (Thu ngân bắt buộc chọn `approver_id` và nhập `approver_pin` theo BR-07) · **US:** US-08 · **BR:** BR-07, BR-14
 - **Request:** Header `Idempotency-Key` bắt buộc.
 | Trường | Kiểu | Bắt buộc | Ràng buộc (khớp 02) |
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` |
 | `cancel_reason` | string | Có | `3..200` ký tự |
-| `approver_pin` | string | Có nếu vai trò `cashier` | `^[0-9]{6}$` của `manager`/`owner` |
-- **Response 200:** `{ "order": { "id": "uuid", "status": "cancelled", "cancel_reason": "Khách đổi ý", "cancelled_at": "2026-12-12T08:20:00.000Z" } }`
+| `approver_id` | uuid | Có nếu vai trò `cashier` | Tài khoản `manager`/`owner` đang `is_active = true` |
+| `approver_pin` | string | Có nếu vai trò `cashier` | `^[0-9]{6}$` khớp `approver_id` |
+- **Response 200:** Trả `{ "order": <đối tượng order đầy đủ như API-10> }` với `status = 'cancelled'`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-429`, `ERR-605`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `orders`, cập nhật `orders.status = 'cancelled'` và mọi `order_items.kitchen_status = 'cancelled'`, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
+- **Ghi vào DB:** Xác minh PIN nếu là `cashier`, transaction khóa `orders`, cập nhật `orders.status = 'cancelled'` và mọi `order_items.kitchen_status = 'cancelled'`, ghi `audit_logs` (`cancel_order`) + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
 ### API-17: POST `/api/v1/orders/[id]/items/[itemId]/cancel`
-- **Quyền:** Chủ quán, Quản lý, Thu ngân (PIN bắt buộc nếu món đã `making`/`done` và người thao tác là `cashier`) · **US:** US-08 · **BR:** BR-07
+- **Quyền:** Chủ quán, Quản lý, Thu ngân (Thu ngân bắt buộc `approver_id` + `approver_pin` khi hủy món `making`/`done` hoặc hủy món `waiting` cuối cùng khác `cancelled` theo BR-07) · **US:** US-08 · **BR:** BR-05, BR-07
 - **Request:** Header `Idempotency-Key` bắt buộc.
 | Trường | Kiểu | Bắt buộc | Ràng buộc (khớp 02) |
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` |
 | `cancel_reason` | string | Có | `3..200` ký tự |
-| `approver_pin` | string | Có điều kiện | `^[0-9]{6}$` nếu `cashier` hủy món đang `making`/`done` |
-- **Response 200:** Trả đối tượng `{ "order": <đối tượng order như API-10> }` đã cập nhật tiền đơn và trạng thái món.
+| `approver_id` | uuid | Có điều kiện | Bắt buộc nếu `cashier` hủy món `making`/`done` hoặc món `waiting` cuối cùng |
+| `approver_pin` | string | Có điều kiện | `^[0-9]{6}$` khớp `approver_id` với cùng điều kiện trên |
+- **Response 200:** Trả `{ "order": <đối tượng order đầy đủ như API-10> }` đã cập nhật tiền đơn và trạng thái món.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-429`, `ERR-605`, `ERR-610`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `orders` & `order_items`, đặt `kitchen_status = 'cancelled'` (nếu là món cuối cùng khác `cancelled` thì hủy luôn đơn cha theo BR-07), tính lại tổng đơn, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction khóa `orders` & `order_items`, đếm số món còn lại khác `'cancelled'`; nếu bằng `1` (hoặc món ở `making`/`done`) và người thao tác là `cashier` thì bắt buộc xác minh `approver_id`/`approver_pin`; đặt `kitchen_status = 'cancelled'` (nếu là món cuối cùng thì chuyển `orders.status = 'cancelled'` và ghi `audit_logs` `cancel_order`, ngược lại ghi `cancel_item`); nếu đơn vẫn `open` và đang có `discount_vnd > 0` thì đặt lại 5 cột `discount_*` về `0`/`NULL` và ghi `audit_logs` (`reset_discount_on_modify`); tính lại tổng đơn và lưu `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
 ### API-18: GET `/api/v1/kitchen/queue`
 - **Quyền:** Pha chế, Quản lý, Chủ quán · **US:** US-09
-- **Request:** Không có.
+- **Request:** Không có (lấy tất cả món có `kitchen_status IN ('waiting', 'making')` thuộc đơn có `orders.status IN ('open', 'paid')`).
 - **Response 200:**
 ```json
 {
@@ -379,8 +377,8 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 |---|---|---|---|
 | `kitchen_status` | enum | Có | `making` (từ `waiting`) hoặc `done` (từ `making`) |
 - **Response 200:** `{ "item": { "id": "uuid", "order_id": "uuid", "kitchen_status": "done", "done_at": "2026-12-12T08:22:00.000Z" } }`
-- **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-607`, `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `order_items` `FOR UPDATE`, kiểm tra chiều chuyển hợp lệ, cập nhật `kitchen_status` và `making_at`/`done_at`; phát SSE cập nhật quầy thu ngân và quầy pha chế. · **Idempotent:** Có (nếu đã đúng trạng thái đích trả 200? Không: giữ nghiêm quy tắc BR-11/ERR-607 nếu gửi sai bước nhảy).
+- **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-605` (đơn cha đã `cancelled` hoặc `merged`), `ERR-607` (sai bước chuyển hoặc lặp lại trạng thái), `ERR-500`.
+- **Ghi vào DB:** Transaction khóa `order_items` `FOR UPDATE` và kiểm tra đơn cha có `status IN ('open', 'paid')`, kiểm tra chiều chuyển hợp lệ, cập nhật `kitchen_status` và `making_at`/`done_at`; phát SSE cập nhật quầy thu ngân và quầy pha chế. · **Idempotent:** Không (gọi sai bước hoặc lặp bước đã `done` trả `ERR-607`).
 
 ### API-20: PATCH `/api/v1/menu/items/[id]/availability`
 - **Quyền:** Chủ quán, Quản lý, Pha chế · **US:** US-12
@@ -392,7 +390,11 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-21: GET `/api/v1/events/stream`
 - **Quyền:** Tất cả vai trò đã đăng nhập · **US:** US-09, US-10, US-12 · **ADR:** ADR-02
 - **Request:** Không có (kết nối `text/event-stream`).
-- **Response 200:** Luồng SSE phát các sự kiện `order_updated`, `kitchen_updated`, `menu_updated`, `heartbeat` (mỗi 20 giây giữ kết nối không bị proxy ngắt).
+- **Response 200:** Luồng SSE tách kênh lọc theo vai trò (với `barista` tuyệt đối không gửi các trường tiền `subtotal_vnd`, `discount_vnd`, `total_vnd`, `payment_method`), đóng kết nối ngay khi phiên bị thu hồi (`API-03` hoặc `API-35`), phát 4 sự kiện JSON chuẩn:
+  - `order_updated`: `{ "order_id": "uuid", "table_id": "uuid", "order_type": "dine_in", "status": "open" }`
+  - `kitchen_updated`: `{ "order_id": "uuid", "item_id": "uuid", "kitchen_status": "done" }`
+  - `menu_updated`: `{ "item_id": "uuid", "is_available": false }`
+  - `heartbeat`: `{ "ts": "2026-12-12T08:00:00.000Z" }` (mỗi 20 giây, không gia hạn `sessions.last_activity_at`).
 - **Lỗi có thể trả:** `ERR-401`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
@@ -429,7 +431,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-24: PATCH `/api/v1/menu/categories/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11
 - **Request:** `{ "name"?: string (2..60), "sort_order"?: int (0..999), "is_active"?: boolean, "delete"?: boolean }`
-- **Response 200:** `{ "category": { "id": "uuid", "name": "Trà trái cây", "sort_order": 2, "is_active": true } }`
+- **Response 200:** `{ "category": { "id": "uuid", "name": "Trà trái cây", "sort_order": 2, "is_active": true, "deleted_at": null } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409` (trùng tên hoặc xóa danh mục đang còn món hoạt động), `ERR-500`.
 - **Ghi vào DB:** Cập nhật hoặc xóa mềm `categories`. · **Idempotent:** Có.
 
@@ -442,10 +444,10 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 
 ### API-26: PATCH `/api/v1/menu/items/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11 · **BR:** BR-08
-- **Request:** `{ "category_id"?: uuid, "name"?: string (1..100), "description"?: string (<=300), "is_available"?: boolean, "sizes"?: [{ "id"?: uuid, "size_name": string (1..20), "price_vnd": int (0..10000000) }] }`
+- **Request:** `{ "category_id"?: uuid, "name"?: string (1..100), "description"?: string (<=300), "is_available"?: boolean, "sizes"?: [{ "id"?: uuid, "size_name": string (1..20), "price_vnd": int (0..10000000) }] (1..5 phần tử khi truyền) }`
 - **Response 200:** `{ "item": { "id": "uuid", "category_id": "uuid", "name": "Cà phê sữa đá", "is_available": true, "sizes": [] } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-500`.
-- **Ghi vào DB:** Transaction cập nhật `menu_items` & `menu_item_sizes` (size cũ bị gỡ khỏi danh sách được đặt `deleted_at = now()` để không làm hỏng khóa ngoại của `order_items`), ghi `audit_logs` nếu đổi giá; phát SSE `menu_updated`. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction cập nhật `menu_items` & `menu_item_sizes` (kiểm tra `sizes` có `1..5` phần tử không trùng `size_name`; thực hiện `deleted_at = now()` cho các size bị gỡ **trước** khi cập nhật/chèn size mới để không đụng `uq_menu_item_sizes_item_name_active`), ghi `audit_logs` (`update_price`) nếu đổi giá; phát SSE `menu_updated`. · **Idempotent:** Có.
 
 ### API-27: DELETE `/api/v1/menu/items/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11 · **BR:** BR-09
@@ -464,7 +466,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-29: PATCH `/api/v1/menu/toppings/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11
 - **Request:** `{ "name"?: string (1..60), "price_vnd"?: int (0..500000), "is_available"?: boolean, "delete"?: boolean }`
-- **Response 200:** `{ "topping": { "id": "uuid", "name": "Kem cheese", "price_vnd": 8000, "is_available": true } }`
+- **Response 200:** `{ "topping": { "id": "uuid", "name": "Kem cheese", "price_vnd": 8000, "is_available": true, "deleted_at": null } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-500`.
 - **Ghi vào DB:** Cập nhật hoặc xóa mềm `toppings`; phát SSE `menu_updated`. · **Idempotent:** Có.
 
@@ -505,14 +507,14 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 
 ### API-35: PATCH `/api/v1/users/[id]`
 - **Quyền:** Chủ quán, Quản lý (Quản lý không được sửa `owner`/`manager` hoặc nâng quyền lên `owner`/`manager`) · **US:** US-13 · **BR:** BR-13
-- **Request:** `{ "full_name"?: string (2..80), "role"?: enum, "password"?: string (6..72), "approval_pin"?: string (6 digits), "is_active"?: boolean }`
+- **Request:** `{ "full_name"?: string (2..80), "role"?: enum, "password"?: string (6..72), "approval_pin"?: string | null (6 digits khi là owner/manager, null khi hạ về cashier/barista), "is_active"?: boolean }`
 - **Response 200:** `{ "user": { "id": "uuid", "username": "thungan02", "full_name": "Nguyễn Minh Anh", "role": "cashier", "is_active": true } }`
-- **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-609` (khóa `owner` hoạt động cuối cùng), `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `users`, cập nhật thông tin, nếu bật lại `is_active = true` thì đặt lại `failed_login_attempts = 0, locked_until = NULL, failed_pin_attempts = 0, pin_locked_until = NULL`, nếu đặt `is_active = false` hoặc đổi mật khẩu thì xóa `sessions` của user đó, ghi `audit_logs`. · **Idempotent:** Có.
+- **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-609` (khóa hoặc hạ quyền `owner` hoạt động cuối cùng), `ERR-500`.
+- **Ghi vào DB:** Transaction khóa các bản ghi `owner` `FOR UPDATE` để chặn khóa hoặc hạ `role` của `owner` hoạt động cuối cùng (`ERR-609`), ép gửi `approval_pin` 6 số (`ERR-001`) nếu nâng cấp lên `manager`/`owner`, đặt `pin_hash = NULL` nếu hạ về `cashier`/`barista`, reset `failed_pin_attempts = 0, pin_locked_until = NULL, first_failed_pin_at = NULL` khi đổi PIN; nếu bật lại `is_active = true` thì reset thêm bộ đếm đăng nhập và xóa dòng liên quan trong `login_rate_limits`; nếu đặt `is_active = false`, đổi mật khẩu hoặc đổi `role` thì xóa `sessions` của user đó, ghi `audit_logs` (`update_user`). · **Idempotent:** Có.
 
 ### API-36: GET `/api/v1/reports/revenue`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-15 · **BR:** BR-01, BR-02
-- **Request:** Query `from_date` (`YYYY-MM-DD`), `to_date` (`YYYY-MM-DD`, `from_date <= to_date`).
+- **Request:** Query `from_date` (`YYYY-MM-DD`, mặc định hôm nay giờ Việt Nam), `to_date` (`YYYY-MM-DD`, mặc định hôm nay giờ Việt Nam, `from_date <= to_date`). Lọc các đơn `status = 'paid'` theo `paid_at` chuyển sang múi giờ `Asia/Ho_Chi_Minh`.
 - **Response 200:**
 ```json
 {
@@ -527,14 +529,14 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 
 ### API-37: GET `/api/v1/reports/top-items`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-16 · **BR:** BR-02
-- **Request:** Query `from_date` (`YYYY-MM-DD`), `to_date` (`YYYY-MM-DD`), `limit` (`1..50`, mặc định `10`).
+- **Request:** Query `from_date` (`YYYY-MM-DD`, mặc định hôm nay giờ Việt Nam), `to_date` (`YYYY-MM-DD`, mặc định hôm nay giờ Việt Nam), `limit` (`1..50`, mặc định `10`). Tính các `order_items` khác `'cancelled'` thuộc đơn `status = 'paid'` theo `paid_at`.
 - **Response 200:** `{ "items": [{ "menu_item_id": "uuid", "item_name": "Cà phê sữa đá", "total_quantity": 85, "total_revenue_vnd": 2740000 }] }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
 ### API-38: GET `/api/v1/reports/cancellations`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-16 · **BR:** BR-07
-- **Request:** Query `from_date`, `to_date`, `type` (`all|order|item`), `actor_id` (uuid), `page`, `page_size`.
+- **Request:** Query `from_date`, `to_date` (mặc định hôm nay giờ Việt Nam), `type` (`all|order|item`), `actor_id` (uuid), `page`, `page_size`. Nguồn truy vấn xuất phát từ `audit_logs` với `action IN ('cancel_order', 'cancel_item')` kết hợp `orders`/`order_items`/`users` để vừa loại bỏ hoàn toàn các đơn đóng do gộp bàn (`status = 'merged'`), vừa không đếm trùng các món con khi hủy toàn đơn (`cancel_order`).
 - **Response 200:** `{ "items": [{ "id": "uuid", "type": "item", "order_number": "CF-20261212-0005", "table_name": "Bàn 02", "item_summary": "Trà đào cam sả (M) x1", "amount_vnd": 39000, "reason": "Khách đổi món", "actor_name": "Lê Minh Châu", "approved_by_name": "Trần Thị Bình", "cancelled_at": "2026-12-12T08:40:00.000Z" }], "total": 3, "page": 1, "page_size": 20 }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.

@@ -18,13 +18,13 @@ Tên vai trò lấy nguyên từ `01-TAM-NHIN.md`. Mọi endpoint đều kiểm 
 | API-09 Tạo đơn mới & gửi pha chế (`POST /api/v1/orders`) | ✔ | ✔ | ✔ | ✘ | Bắt buộc có ca `open` và `Idempotency-Key` |
 | API-10 Xem chi tiết đơn (`GET /api/v1/orders/[id]`) | ✔ | ✔ | ✔ | ✘ | Trả đầy đủ món, giảm giá và trạng thái pha chế |
 | API-11 Thêm món vào đơn mở (`POST /api/v1/orders/[id]/items`) | ✔ | ✔ | ✔ | ✘ | Chỉ thao tác trên đơn `open` |
-| API-12 Áp dụng giảm giá (`POST /api/v1/orders/[id]/discount`) | ✔ | ✔ | ✔ (cần PIN Quản lý/Chủ quán) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
+| API-12 Áp dụng giảm giá (`POST /api/v1/orders/[id]/discount`) | ✔ | ✔ | ✔ (cần `approver_id` + PIN Quản lý/Chủ quán) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
 | API-13 Thanh toán đơn hàng (`POST /api/v1/orders/[id]/pay`) | ✔ | ✔ | ✔ | ✘ | Bắt buộc `Idempotency-Key` và khóa dòng |
 | API-14 Tách bàn (`POST /api/v1/orders/[id]/split`) | ✔ | ✔ | ✔ | ✘ | Bàn đích phải `available` |
 | API-15 Gộp bàn (`POST /api/v1/orders/[id]/merge`) | ✔ | ✔ | ✔ | ✘ | Bàn đích phải `occupied` |
-| API-16 Hủy toàn bộ đơn (`POST /api/v1/orders/[id]/cancel`) | ✔ | ✔ | ✔ (cần PIN Quản lý/Chủ quán) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
-| API-17 Hủy một món trong đơn (`POST /api/v1/orders/[id]/items/[itemId]/cancel`) | ✔ | ✔ | ✔ (cần PIN nếu `making`/`done`) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
-| API-18 Xem danh sách món chờ pha chế (`GET /api/v1/kitchen/queue`) | ✔ | ✔ | ✘ | ✔ | Chỉ trả món thuộc đơn `open` chưa `done`/`cancelled` |
+| API-16 Hủy toàn bộ đơn (`POST /api/v1/orders/[id]/cancel`) | ✔ | ✔ | ✔ (cần `approver_id` + PIN Quản lý/Chủ quán) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
+| API-17 Hủy một món trong đơn (`POST /api/v1/orders/[id]/items/[itemId]/cancel`) | ✔ | ✔ | ✔ (cần `approver_id` + PIN nếu `making`/`done` hoặc món cuối) | ✘ | Bắt buộc lý do + ghi `audit_logs` |
+| API-18 Xem danh sách món chờ pha chế (`GET /api/v1/kitchen/queue`) | ✔ | ✔ | ✘ | ✔ | Lấy món chờ/đang làm của đơn `open` và `paid` |
 | API-19 Cập nhật trạng thái món pha chế (`PATCH /api/v1/kitchen/items/[itemId]/status`) | ✔ | ✔ | ✘ | ✔ | Chỉ tiến `waiting` -> `making` -> `done` |
 | API-20 Bật/tắt món hết hàng (`PATCH /api/v1/menu/items/[id]/availability`) | ✔ | ✔ | ✘ | ✔ | Phát SSE cập nhật ngay cho quầy thu ngân |
 | API-21 Kênh sự kiện thời gian thực (`GET /api/v1/events/stream`) | ✔ | ✔ | ✔ | ✔ | Chỉ gửi dữ liệu theo phạm vi vai trò |
@@ -49,8 +49,8 @@ Tên vai trò lấy nguyên từ `01-TAM-NHIN.md`. Mọi endpoint đều kiểm 
 
 ## 2. Xác thực và phiên
 - **Mật khẩu & mã PIN:** Băm bằng `bcryptjs` (`cost = 12` cho mật khẩu tối thiểu 6 ký tự; `cost = 10` cho mã PIN duyệt đúng 6 chữ số). Tuyệt đối không lưu dạng văn bản thuần hay trả về qua bất kỳ API nào.
-- **Phiên đăng nhập:** Cookie tên `cafe_session` đặt cờ `HttpOnly; Secure; SameSite=Lax; Path=/`. Giá trị cookie là token ngẫu nhiên 32 byte (`crypto.randomBytes(32).toString('hex')`); trong bảng `sessions` chỉ lưu bản băm SHA-256 của token. Thời hạn phiên là `12 giờ`, tự động hết hạn nếu không hoạt động quá `4 giờ` (cập nhật `last_activity_at` trượt theo yêu cầu hợp lệ) và bị vô hiệu hóa ngay khi nhân viên bị khóa (`is_active = false`).
-- **Chống tấn công dò mật khẩu & PIN (`CLV-20`, `OD-05`):** Nếu đăng nhập sai mật khẩu `5` lần liên tiếp trong `15 phút` theo `(username, IP)`, khóa đăng nhập tài khoản/IP đó trong `15 phút` và trả `ERR-429`. Tương tự, nếu nhập sai PIN duyệt Quản lý quá `5` lần liên tiếp trong `15 phút`, tạm khóa chức năng duyệt PIN tại phiên đó trong `15 phút` và ghi nhật ký cảnh báo.
+- **Phiên đăng nhập:** Cookie tên `cafe_session` đặt cờ `HttpOnly; SameSite=Lax; Path=/` (tự động thêm cờ `Secure` khi `APP_URL` dùng `https://`, tắt trên `http://` ở local để tương thích trình duyệt). Giá trị cookie là token ngẫu nhiên 32 byte (`crypto.randomBytes(32).toString('hex')`); trong bảng `sessions` chỉ lưu bản băm SHA-256 của token. Thời hạn phiên là `12 giờ`, tự động hết hạn nếu không có thao tác chủ động quá `4 giờ` (chỉ cập nhật `last_activity_at` khi có tương tác người dùng, không gia hạn bởi polling nền 15 giây hay heartbeat SSE) và bị vô hiệu hóa ngay khi nhân viên bị khóa (`is_active = false`).
+- **Chống tấn công dò mật khẩu & PIN (`CLV-20`, `OD-05`):** Nếu đăng nhập sai mật khẩu tại lần thứ `5` trong `15 phút` theo khóa kết hợp `(username, client_ip)` trong bảng `login_rate_limits` (đọc đúng IP nguồn khi bật `TRUSTED_PROXY`), khóa khóa đó trong `15 phút` và trả `ERR-429` (không khóa oan toàn bộ máy khác dùng chung Wi-Fi quán và không bị lợi dụng khóa tài khoản người khác từ xa). Với mã PIN duyệt 6 số khi Thu ngân chọn `approver_id`: nếu nhập sai lần thứ `5` trong `15 phút`, lưu vào `first_failed_pin_at`, `failed_pin_attempts`, `pin_locked_until` của đúng tài khoản `approver_id` (kèm giới hạn phụ `5` lần sai trên phiên của thu ngân đó) và khóa duyệt trong `15 phút` trả `ERR-429`. Đăng nhập đúng hoặc nhập đúng PIN sẽ đặt lại bộ đếm sai về `0`.
 - **Đổi mật khẩu / đăng xuất:** Chủ quán hoặc Quản lý có thể đặt lại mật khẩu và thu hồi toàn bộ phiên cũ (`DELETE FROM sessions WHERE user_id = $1`) khi nhân viên đổi mật khẩu hoặc nghỉ việc.
 
 ## 3. Yêu cầu bảo mật
@@ -59,7 +59,7 @@ Tên vai trò lấy nguyên từ `01-TAM-NHIN.md`. Mọi endpoint đều kiểm 
 | SEC-01 | Mọi API đều kiểm tra phiên hợp lệ và vai trò tại máy chủ; các endpoint đọc/ghi theo ID (`API-10..17`, `API-19..20`, `API-24..35`) kiểm tra tính hợp lệ và giới hạn dữ liệu theo vai trò (chống IDOR) | Toàn bộ API `API-03..39` | TC-031, TC-032, TC-033 |
 | SEC-02 | Mọi truy vấn cơ sở dữ liệu chỉ dùng câu lệnh tham số hóa qua `pg` (`$1, $2`), cấm tuyệt đối ghép chuỗi SQL | Toàn bộ tầng DB | Review mã nguồn + kiểm thử tiêm SQL TC-034 |
 | SEC-03 | Chống XSS: toàn bộ dữ liệu nhập (tên món, ghi chú món, lý do hủy) hiển thị qua cơ chế escape mặc định của React, cấm `dangerouslySetInnerHTML` và đặt header `Content-Security-Policy` | Toàn bộ Frontend | TC-036 + review mã nguồn |
-| SEC-04 | Chống CSRF cho mọi API ghi (`POST`/`PATCH`/`DELETE`): sử dụng cookie `SameSite=Lax`, đồng thời máy chủ kiểm tra header `Origin` / `Host` khớp tên miền cấu hình ở môi trường production | Toàn bộ API ghi | TC-037 |
+| SEC-04 | Chống CSRF cho mọi API ghi (`POST`/`PATCH`/`DELETE`): sử dụng cookie `SameSite=Lax`, đồng thời máy chủ kiểm tra header `Origin` (hoặc `Referer` khi thiếu `Origin`) phải có và khớp chính xác với `new URL(APP_URL).origin`; thiếu cả hai hoặc lệch tên miền đều trả `ERR-403` | Toàn bộ API ghi | TC-037 |
 | SEC-05 | Giới hạn tần suất gọi (`rate limit`): đăng nhập `API-02` và duyệt PIN tối đa `5` lần sai trong `15 phút`; API đọc công khai `API-01` tối đa `60` yêu cầu/phút/IP (OD-05) | `API-01`, `API-02`, `API-12`, `API-16`, `API-17` | TC-005, TC-038 |
 | SEC-06 | Thiết lập các HTTP header bảo mật (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` khi chạy HTTPS) và CORS chỉ cho phép chính tên miền của hệ thống | `src/proxy.ts` và reverse proxy | TC-037 |
 | SEC-07 | Khóa bí mật (`SESSION_SECRET`, `DATABASE_URL`) chỉ nằm trong biến môi trường, không nằm trong mã nguồn, không lộ trong git, không xuất ra log JSON (`CLV-19`) | Toàn hệ thống | Kiểm tra git diff + TC-047 |

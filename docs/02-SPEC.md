@@ -25,6 +25,7 @@
 | Nhật ký thao tác | Bản ghi kiểm tra lưu vết người thực hiện, thời điểm và lý do thao tác nhạy cảm | `audit_log` / `audit_logs` | Nhật ký |
 | Trạng thái đơn: Mở | Đơn đang phục vụ tại bàn hoặc chờ thanh toán | `open` | Đang phục vụ |
 | Trạng thái đơn: Đã thanh toán | Đơn đã thu đủ tiền và hoàn tất | `paid` | Đã thanh toán |
+| Trạng thái đơn: Đã gộp | Đơn nguồn đã chuyển toàn bộ món sang bàn đích khi gộp bàn | `merged` | Đã gộp |
 | Trạng thái đơn: Đã hủy | Đơn bị hủy toàn bộ kèm lý do và người hủy | `cancelled` | Đã hủy |
 | Trạng thái pha chế: Chờ | Món vừa gửi sang quầy pha chế, chưa pha | `waiting` | Chờ |
 | Trạng thái pha chế: Đang làm | Món đang được nhân viên pha chế thực hiện | `making` | Đang làm |
@@ -77,8 +78,8 @@
 - **Ưu tiên:** Phải có
 - **Màn hình:** SCR-02 · **Quy tắc:** BR-01 · **Quyền:** xem 11-BAO-MAT
 - **Tiêu chí chấp nhận:**
-  - AC-03.1: **Cho** Thu ngân mở SCR-02, **khi** trang tải xong trong ≤ 1 giây, **thì** hiển thị toàn bộ bàn đang hoạt động theo thứ tự `sort_order`, bàn trống hiện nhãn `"Trống"`, bàn có đơn mở hiện nhãn `"Có khách"`, số món và tổng tiền tạm tính định dạng VND (ví dụ `"95.000 đ"`).
-  - AC-03.2: **Cho** người dùng bấm nút "Mang đi" trên SCR-02, **khi** đã có ca đang mở, **thì** chuyển sang SCR-03 với loại đơn `Mang đi` sẵn sàng chọn món.
+  - AC-03.1: **Cho** Thu ngân mở SCR-02, **khi** trang tải xong trong ≤ 1 giây, **thì** hiển thị toàn bộ bàn đang hoạt động theo thứ tự `sort_order`, bàn trống hiện nhãn `"Trống"`, bàn có đơn mở hiện nhãn `"Có khách"`, số món và tổng tiền tạm tính định dạng VND (ví dụ `"95.000 đ"`), cùng danh sách `"Đơn mang đi đang mở"` (nếu có).
+  - AC-03.2: **Cho** người dùng bấm nút "Mang đi" trên SCR-02 (hoặc bấm vào một đơn mang đi đang mở), **khi** đã có ca đang mở, **thì** chuyển sang SCR-03 với đơn `Mang đi` mới hoặc mở lại đúng đơn mang đi đang phục vụ để thêm món hoặc thanh toán.
 
 ### US-04: Lên đơn tại quầy và gửi quầy pha chế
 - **Là** Thu ngân, **tôi muốn** chọn món, size, topping, ghi chú cho bàn hoặc mang đi rồi gửi sang quầy pha chế, **để** khách không phải chờ lâu trong giờ cao điểm.
@@ -226,9 +227,10 @@
 | Trường | Kiểu | Bắt buộc | Ràng buộc | Mặc định | Ví dụ hợp lệ | Thông báo khi sai (nguyên văn) |
 |---|---|---|---|---|---|---|
 | `discount_type` | Enum | Có | Một trong: `percent`, `amount` | `percent` | `percent` | `"Loại giảm giá phải là Phần trăm hoặc Số tiền"` |
-| `discount_value` | Số nguyên | Có | Nếu `percent`: `1` đến `100`; nếu `amount`: `1000` đến `subtotal_vnd` | `0` | `10` | `"Giá trị giảm giá vượt quá giới hạn cho phép"` |
+| `discount_value` | Số nguyên | Có | `0` (để gỡ giảm giá) hoặc nếu `percent`: `1` đến `100`; nếu `amount`: `1000` đến `subtotal_vnd` | `0` | `10` | `"Giá trị giảm giá vượt quá giới hạn cho phép"` |
 | `discount_reason` | Chuỗi | Có | `3`–`200` ký tự, cắt khoảng trắng đầu/cuối | `""` | `Khách quen khai trương` | `"Lý do giảm giá phải từ 3 đến 200 ký tự"` |
-| `approver_pin` | Chuỗi số | Có | Đúng `6` chữ số `^[0-9]{6}$`, khớp PIN của tài khoản vai trò `manager` hoặc `owner` đang hoạt động | `""` | `123456` | `"Mã PIN duyệt của Quản lý không chính xác"` |
+| `approver_id` | UUID | Có nếu vai trò `cashier` | Mã tài khoản `manager` hoặc `owner` đang hoạt động | Quản lý đầu tiên | `uuid` | `"Vui lòng chọn Quản lý hoặc Chủ quán duyệt giảm giá"` |
+| `approver_pin` | Chuỗi số | Có nếu vai trò `cashier` | Đúng `6` chữ số `^[0-9]{6}$`, khớp PIN của `approver_id` | `""` | `123456` | `"Mã PIN duyệt của Quản lý không chính xác"` |
 
 ### Biểu mẫu: Thanh toán đơn hàng (SCR-03)
 | Trường | Kiểu | Bắt buộc | Ràng buộc | Mặc định | Ví dụ hợp lệ | Thông báo khi sai (nguyên văn) |
@@ -240,7 +242,8 @@
 | Trường | Kiểu | Bắt buộc | Ràng buộc | Mặc định | Ví dụ hợp lệ | Thông báo khi sai (nguyên văn) |
 |---|---|---|---|---|---|---|
 | `cancel_reason` | Chuỗi | Có | `3`–`200` ký tự, cắt khoảng trắng đầu/cuối | `""` | `Khách đổi sang món khác` | `"Vui lòng nhập lý do hủy từ 3 đến 200 ký tự"` |
-| `approver_pin` | Chuỗi số | Có điều kiện | Bắt buộc đúng `6` chữ số của Quản lý/Chủ quán khi hủy toàn đơn hoặc hủy món đã `making`/`done` (nếu người thao tác là Thu ngân) | `""` | `123456` | `"Thao tác này cần mã PIN duyệt hợp lệ của Quản lý hoặc Chủ quán"` |
+| `approver_id` | UUID | Có điều kiện | Bắt buộc khi `cashier` hủy toàn đơn, hủy món `making`/`done`, hoặc hủy món `waiting` cuối cùng của đơn | Quản lý đầu tiên | `uuid` | `"Thao tác này cần chọn Quản lý hoặc Chủ quán duyệt"` |
+| `approver_pin` | Chuỗi số | Có điều kiện | Bắt buộc đúng `6` chữ số khớp `approver_id` khi `cashier` hủy toàn đơn, hủy món `making`/`done`, hoặc hủy món `waiting` cuối cùng của đơn | `""` | `123456` | `"Thao tác này cần mã PIN duyệt hợp lệ của Quản lý hoặc Chủ quán"` |
 
 ### Biểu mẫu: Danh mục món (SCR-08)
 | Trường | Kiểu | Bắt buộc | Ràng buộc | Mặc định | Ví dụ hợp lệ | Thông báo khi sai (nguyên văn) |

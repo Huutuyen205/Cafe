@@ -28,6 +28,7 @@ erDiagram
     toppings ||--o{ order_item_toppings : "referenced_in"
     users ||--o{ idempotency_keys : "owns"
 ```
+*(Bảng độc lập `login_rate_limits` lưu giới hạn đăng nhập sai theo khóa `username:client_ip`.)*
 
 ## 3. Mô tả bảng
 
@@ -42,8 +43,10 @@ erDiagram
 | `pin_hash` | `text` | NULL | `NULL` | Bắt buộc NOT NULL nếu `role IN ('owner','manager')` | Mã PIN 6 số đã băm | — |
 | `failed_login_attempts` | `integer` | NOT NULL | `0` | `>= 0` | Số lần đăng nhập sai | — |
 | `locked_until` | `timestamptz` | NULL | `NULL` | — | Thời điểm hết khóa đăng nhập | — |
+| `first_failed_login_at` | `timestamptz` | NULL | `NULL` | — | Mốc đầu cửa sổ 15 phút đăng nhập sai | — |
 | `failed_pin_attempts` | `integer` | NOT NULL | `0` | `>= 0` | Số lần nhập PIN sai | — |
 | `pin_locked_until` | `timestamptz` | NULL | `NULL` | — | Thời điểm hết khóa PIN | — |
+| `first_failed_pin_at` | `timestamptz` | NULL | `NULL` | — | Mốc đầu cửa sổ 15 phút nhập PIN sai | — |
 | `is_active` | `boolean` | NOT NULL | `true` | — | Trạng thái hoạt động | — |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | — | Ngày tạo | — |
 | `updated_at` | `timestamptz` | NOT NULL | `now()` | Trigger | Ngày cập nhật | — |
@@ -144,7 +147,8 @@ erDiagram
 | `shift_id` | `uuid` | NOT NULL | — | FK → `shifts(id)` ON DELETE RESTRICT | Ca làm việc phát sinh đơn | Ca làm việc |
 | `order_type` | `text` | NOT NULL | — | CHECK IN (`dine_in`, `takeaway`) | Loại đơn | Tại bàn / Mang đi |
 | `table_id` | `uuid` | NULL | `NULL` | FK → `cafe_tables(id)` ON DELETE RESTRICT, bắt buộc khi `dine_in` | Bàn phục vụ | Bàn |
-| `status` | `text` | NOT NULL | `'open'` | CHECK IN (`open`, `paid`, `cancelled`) | Trạng thái đơn | Mở / Đã thanh toán / Đã hủy |
+| `status` | `text` | NOT NULL | `'open'` | CHECK IN (`open`, `paid`, `merged`, `cancelled`) | Trạng thái đơn | Mở / Đã thanh toán / Đã gộp / Đã hủy |
+| `merged_into_order_id` | `uuid` | NULL | `NULL` | FK → `orders(id)` ON DELETE RESTRICT | Đơn đích nếu đơn này đã gộp | — |
 | `subtotal_vnd` | `bigint` | NOT NULL | `0` | `>= 0` | Tổng tiền món chưa giảm | — |
 | `discount_type` | `text` | NULL | `NULL` | CHECK IN (`percent`, `amount`) | Loại giảm giá | Giảm giá |
 | `discount_value` | `bigint` | NOT NULL | `0` | `>= 0` | Giá trị nhập (% hoặc đồng) | Giảm giá |
@@ -203,7 +207,7 @@ erDiagram
 | `id` | `uuid` | NOT NULL | `gen_random_uuid()` | PK | Mã nhật ký | Nhật ký thao tác |
 | `entity_type` | `text` | NOT NULL | — | CHECK IN (`order`, `order_item`, `menu_item`, `user`, `shift`) | Loại đối tượng | — |
 | `entity_id` | `uuid` | NOT NULL | — | — | Mã đối tượng | — |
-| `action` | `text` | NOT NULL | — | `char_length(action) BETWEEN 2 AND 50` | Hành động (`apply_discount`, `cancel_order`, `cancel_item`, `update_price`, `change_role`) | — |
+| `action` | `text` | NOT NULL | — | `apply_discount`, `reset_discount_on_modify`, `cancel_order`, `cancel_item`, `split_order`, `merge_orders`, `update_price`, `create_user`, `update_user`, `close_shift` | Hành động kiểm toán | — |
 | `actor_id` | `uuid` | NOT NULL | — | FK → `users(id)` ON DELETE RESTRICT | Người thực hiện | — |
 | `approved_by` | `uuid` | NULL | `NULL` | FK → `users(id)` ON DELETE RESTRICT | Quản lý/Chủ quán duyệt PIN | — |
 | `reason` | `text` | NULL | `NULL` | — | Lý do giải trình | — |
@@ -217,6 +221,7 @@ erDiagram
 |---|---|---|---|---|---|---|
 | `id` | `uuid` | NOT NULL | `gen_random_uuid()` | PK | Mã bản ghi | — |
 | `key` | `text` | NOT NULL | — | `char_length(key) BETWEEN 10 AND 100` | Header `Idempotency-Key` | — |
+| `request_hash` | `text` | NOT NULL | — | SHA-256 của body yêu cầu | Chống dùng lại key cho payload khác | — |
 | `user_id` | `uuid` | NOT NULL | — | FK → `users(id)` ON DELETE CASCADE | Nhân viên gửi | — |
 | `method` | `text` | NOT NULL | — | — | HTTP Method | — |
 | `path` | `text` | NOT NULL | — | — | Đường dẫn API | — |
@@ -224,6 +229,15 @@ erDiagram
 | `response_body` | `jsonb` | NOT NULL | — | — | Kết quả JSON đã trả | — |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | — | Thời điểm tạo | — |
 | `expires_at` | `timestamptz` | NOT NULL | `now() + interval '24 hours'` | — | Hết hạn dọn dẹp | — |
+
+### `login_rate_limits` — Giới hạn đăng nhập sai theo tài khoản và IP
+| Cột | Kiểu | Null | Mặc định | Ràng buộc | Ý nghĩa | Thuật ngữ |
+|---|---|---|---|---|---|---|
+| `rate_key` | `text` | NOT NULL | — | PK (`username:client_ip`) | Khóa kết hợp tên đăng nhập và IP | — |
+| `attempts` | `integer` | NOT NULL | `0` | `>= 0` | Số lần sai trong cửa sổ 15 phút | — |
+| `window_started_at` | `timestamptz` | NOT NULL | `now()` | — | Mốc đầu cửa sổ 15 phút | — |
+| `locked_until` | `timestamptz` | NULL | `NULL` | — | Thời điểm hết khóa | — |
+| `updated_at` | `timestamptz` | NOT NULL | `now()` | Trigger | Ngày cập nhật | — |
 
 ## 4. SQL tạo cơ sở dữ liệu (chép nguyên văn vào migration đầu tiên)
 
@@ -255,8 +269,10 @@ CREATE TABLE public.users (
   pin_hash text NULL,
   failed_login_attempts integer NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
   locked_until timestamptz NULL,
+  first_failed_login_at timestamptz NULL,
   failed_pin_attempts integer NOT NULL DEFAULT 0 CHECK (failed_pin_attempts >= 0),
   pin_locked_until timestamptz NULL,
+  first_failed_pin_at timestamptz NULL,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -358,7 +374,8 @@ CREATE TABLE public.orders (
   shift_id uuid NOT NULL REFERENCES public.shifts(id) ON DELETE RESTRICT,
   order_type text NOT NULL CHECK (order_type IN ('dine_in', 'takeaway')),
   table_id uuid NULL REFERENCES public.cafe_tables(id) ON DELETE RESTRICT,
-  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'cancelled')),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'merged', 'cancelled')),
+  merged_into_order_id uuid NULL REFERENCES public.orders(id) ON DELETE RESTRICT,
   subtotal_vnd bigint NOT NULL DEFAULT 0 CHECK (subtotal_vnd >= 0),
   discount_type text NULL CHECK (discount_type IS NULL OR discount_type IN ('percent', 'amount')),
   discount_value bigint NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
@@ -421,7 +438,7 @@ CREATE TABLE public.audit_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   entity_type text NOT NULL CHECK (entity_type IN ('order', 'order_item', 'menu_item', 'user', 'shift')),
   entity_id uuid NOT NULL,
-  action text NOT NULL CHECK (char_length(action) BETWEEN 2 AND 50),
+  action text NOT NULL CHECK (action IN ('apply_discount', 'reset_discount_on_modify', 'cancel_order', 'cancel_item', 'split_order', 'merge_orders', 'update_price', 'create_user', 'update_user', 'close_shift')),
   actor_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
   approved_by uuid NULL REFERENCES public.users(id) ON DELETE RESTRICT,
   reason text NULL,
@@ -435,6 +452,7 @@ CREATE TABLE public.audit_logs (
 CREATE TABLE public.idempotency_keys (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   key text NOT NULL CHECK (char_length(key) BETWEEN 10 AND 100),
+  request_hash text NOT NULL,
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   method text NOT NULL,
   path text NOT NULL,
@@ -443,6 +461,15 @@ CREATE TABLE public.idempotency_keys (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL DEFAULT (now() + interval '24 hours'),
   CONSTRAINT uq_idempotency_scope UNIQUE (key, user_id, method, path)
+);
+
+-- 14. login_rate_limits
+CREATE TABLE public.login_rate_limits (
+  rate_key text PRIMARY KEY,
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  window_started_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- Indexes & Unique Partial Indexes
@@ -492,6 +519,7 @@ CREATE TRIGGER trg_cafe_tables_updated_at BEFORE UPDATE ON public.cafe_tables FO
 CREATE TRIGGER trg_shifts_updated_at BEFORE UPDATE ON public.shifts FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_orders_updated_at BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_order_items_updated_at BEFORE UPDATE ON public.order_items FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_login_rate_limits_updated_at BEFORE UPDATE ON public.login_rate_limits FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 ```
 
 ## 5. Index
@@ -509,6 +537,7 @@ CREATE TRIGGER trg_order_items_updated_at BEFORE UPDATE ON public.order_items FO
 | `idx_order_item_toppings_item_id` | `order_item_toppings(order_item_id)` | API-10, API-18 |
 | `idx_audit_logs_entity`, `idx_audit_logs_created` | `audit_logs(entity_type, entity_id, created_at)` | API-38 |
 | `uq_idempotency_scope`, `idx_idempotency_expires` | `idempotency_keys(key, user_id, method, path, expires_at)` | API-05, API-06, API-09..API-17 |
+| PK `login_rate_limits(rate_key)` | `login_rate_limits(rate_key)` | API-02 |
 
 ## 6. Dữ liệu mẫu và tài khoản demo
 
@@ -517,16 +546,16 @@ CREATE TRIGGER trg_order_items_updated_at BEFORE UPDATE ON public.order_items FO
 ```sql
 -- ============================================================================
 -- Seed 0001_seed.sql — Chỉ dùng cho môi trường dev/test
--- Mật khẩu demo chung: CafeDemo123! (hash bcrypt cost 12)
--- PIN duyệt demo chung (chuquan & quanly01): 123456 (hash bcrypt cost 10)
+-- Mật khẩu demo chung: CafeDemo123! (băm động bằng pgcrypto bcrypt cost 12)
+-- PIN duyệt demo: chuquan = 123456, quanly01 = 654321 (pgcrypto bcrypt cost 10)
 -- ============================================================================
 
 INSERT INTO public.users (id, username, full_name, role, password_hash, pin_hash)
 VALUES
-  ('11111111-1111-4111-8111-111111111101', 'chuquan', 'Nguyễn Văn An (Chủ quán)', 'owner', '$2a$12$8K1p/a0dL1LXMIgoEDFrwOfMQ1jH9e6wR9l2V7N5uQ8o9p0q1r2sW', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-  ('11111111-1111-4111-8111-111111111102', 'quanly01', 'Trần Thị Bình (Quản lý)', 'manager', '$2a$12$8K1p/a0dL1LXMIgoEDFrwOfMQ1jH9e6wR9l2V7N5uQ8o9p0q1r2sW', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'),
-  ('11111111-1111-4111-8111-111111111103', 'thungan01', 'Lê Minh Châu (Thu ngân)', 'cashier', '$2a$12$8K1p/a0dL1LXMIgoEDFrwOfMQ1jH9e6wR9l2V7N5uQ8o9p0q1r2sW', NULL),
-  ('11111111-1111-4111-8111-111111111104', 'phache01', 'Phạm Hoàng Dũng (Pha chế)', 'barista', '$2a$12$8K1p/a0dL1LXMIgoEDFrwOfMQ1jH9e6wR9l2V7N5uQ8o9p0q1r2sW', NULL)
+  ('11111111-1111-4111-8111-111111111101', 'chuquan', 'Nguyễn Văn An (Chủ quán)', 'owner', crypt('CafeDemo123!', gen_salt('bf', 12)), crypt('123456', gen_salt('bf', 10))),
+  ('11111111-1111-4111-8111-111111111102', 'quanly01', 'Trần Thị Bình (Quản lý)', 'manager', crypt('CafeDemo123!', gen_salt('bf', 12)), crypt('654321', gen_salt('bf', 10))),
+  ('11111111-1111-4111-8111-111111111103', 'thungan01', 'Lê Minh Châu (Thu ngân)', 'cashier', crypt('CafeDemo123!', gen_salt('bf', 12)), NULL),
+  ('11111111-1111-4111-8111-111111111104', 'phache01', 'Phạm Hoàng Dũng (Pha chế)', 'barista', crypt('CafeDemo123!', gen_salt('bf', 12)), NULL)
 ON CONFLICT (username) DO NOTHING;
 
 -- 20 bàn mặc định
@@ -593,5 +622,5 @@ ON CONFLICT DO NOTHING;
 
 ## 7. Xóa, lưu trữ, đồng thời
 - **Xóa mềm và khóa ngoại (`BR-09`, `CLV-08`):** `categories`, `menu_items`, `menu_item_sizes`, `toppings`, `cafe_tables` hỗ trợ xóa mềm qua `deleted_at`. Mọi khóa ngoại từ `order_items` / `order_item_toppings` / `orders` đều đặt `ON DELETE RESTRICT` để hóa đơn cũ và báo cáo doanh thu không bị sai lệch khi đổi hoặc xóa menu. Riêng `cafe_tables` chỉ cho phép xóa mềm khi bàn không có đơn `open`, và chỉ cho xóa hẳn (`API-32`) khi chưa phát sinh bất kỳ dòng nào trong `orders`.
-- **Đồng thời (`BR-10`, `CLV-09`):** Bảng `orders` và `shifts` có cột `version`. Mọi thao tác cập nhật/thanh toán/tách/gộp/hủy đơn đều mở transaction `BEGIN`, thực hiện khóa dòng `SELECT FOR UPDATE` trên bản ghi `orders` (và cả hai `orders` theo thứ tự ID tăng dần khi gộp bàn để chống deadlock), kiểm tra `version` khớp với giá trị client gửi (nếu lệch trả `ERR-409`), sau đó tăng `version = version + 1`. Khi sinh `order_number` (`CF-YYYYMMDD-XXXX`) ở `API-09`, giao dịch dùng `pg_advisory_xact_lock(hashtext('order_number_' || current_vn_date))` để tuần tự hóa đếm số thứ tự trong ngày tránh xung đột giữa hai thu ngân tạo đơn cùng thời điểm. Chỉ số duy nhất `uq_orders_table_open` và `uq_shifts_single_open` bảo vệ thêm ở cấp độ động cơ cơ sở dữ liệu.
+- **Đồng thời (`BR-10`, `CLV-09`):** Bảng `orders` và `shifts` có cột `version`. Mọi thao tác cập nhật/thanh toán/tách/gộp/hủy đơn đều mở transaction `BEGIN`, thực hiện khóa dòng `SELECT FOR UPDATE` trên bản ghi `orders` (và cả hai `orders` theo thứ tự ID tăng dần khi gộp bàn để chống deadlock), kiểm tra `version` khớp với giá trị client gửi (nếu lệch trả `ERR-409`), sau đó tăng `version = version + 1`. Khi tạo đơn `API-09`, giao dịch khóa dòng ca mở bằng `SELECT id FROM shifts WHERE status = 'open' FOR SHARE` để ngăn xung đột chốt ca đồng thời. Khi sinh `order_number` (`CF-YYYYMMDD-XXXX`) ở cả `API-09` và `API-14`, giao dịch dùng `pg_advisory_xact_lock(hashtext('order_number_' || current_vn_date))` để tuần tự hóa đếm số thứ tự trong ngày. Với `Idempotency-Key`, đầu giao dịch dùng `pg_advisory_xact_lock(hashtext(user_id || ':' || method || ':' || path || ':' || key))`, dọn khóa đã hết hạn (`expires_at <= now()`), kiểm tra `request_hash` (nếu khác trả `ERR-409`), và chỉ lưu kết quả thành công (`2xx`). Chỉ số duy nhất `uq_orders_table_open` và `uq_shifts_single_open` bảo vệ thêm ở cấp độ động cơ cơ sở dữ liệu.
 - **Thời gian lưu trữ dữ liệu:** Toàn bộ đơn hàng, ca làm việc và nhật ký `audit_logs` được lưu giữ tối thiểu `5 năm`; dữ liệu `idempotency_keys` và `sessions` hết hạn được dọn định kỳ sau `24 giờ` và `7 ngày`.

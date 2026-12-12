@@ -8,7 +8,7 @@ flowchart LR
     KDS["Quầy pha chế\n(Máy tính bảng)"]
     Proxy["src/proxy.ts\n(Xác thực phiên & Bảo vệ tuyến)"]
     NextApp["Next.js 16 App Router\n(SSR Pages + Route Handlers /api/v1/* + SSE)"]
-    PG["PostgreSQL 17\n(13 bảng + Transaction FOR UPDATE)"]
+    PG["PostgreSQL 17\n(14 bảng + Transaction FOR UPDATE)"]
     Backup["Cron Backup\n(pg_dump hằng ngày 03:00)"]
 
     POS <-->|"HTTPS + JSON / SSE"| Proxy
@@ -39,6 +39,7 @@ flowchart LR
 ├── scripts/
 │   ├── migrate.ts                 # Chạy migration có lưu lịch sử phiên bản
 │   ├── seed.ts                    # Nạp dữ liệu mẫu 4 vai trò, 20 bàn, menu
+│   ├── create-owner.ts            # Tạo tài khoản Chủ quán thật trên production
 │   └── backup-db.sh               # Script pg_dump nén hằng ngày cho cronjob
 ├── src/
 │   ├── proxy.ts                   # Làm mới/kiểm tra cookie phiên ở biên mạng
@@ -70,9 +71,10 @@ flowchart LR
 │   │   ├── auth.ts                # Kiểm tra phiên cookie, băm/kiểm mật khẩu & PIN, phân quyền
 │   │   ├── env.ts                 # Kiểm tra đủ biến môi trường lúc khởi động
 │   │   ├── logger.ts              # Ghi log JSON có requestId, lọc bỏ trường nhạy cảm
-│   │   ├── events.ts              # EventEmitter phân phối sự kiện SSE tới quầy pha chế/thu ngân
+│   │   ├── events.ts              # EventEmitter trên globalThis phân phối SSE tới quầy pha chế/thu ngân
 │   │   ├── format.ts              # Hàm formatVnd, formatDateVn, removeVietnameseAccents
 │   │   ├── money.ts               # Hàm tính dòng món, làm tròn giảm giá 1.000đ, tính tiền thối
+│   │   ├── vietqr.ts              # Sinh chuỗi TLV chuẩn NAPAS EMVCo (CRC-16/CCITT-FALSE)
 │   │   └── validators/            # Zod schemas dùng chung cho API và form
 │   └── types/                     # Kiểu dữ liệu TypeScript cho toàn hệ thống
 ├── tests/
@@ -102,8 +104,8 @@ flowchart LR
 - **Tiền (`CLV-05`):** Lưu dưới dạng số nguyên `BIGINT` (đơn vị đồng VND). Hàm `formatVnd()` định dạng chuẩn dấu chấm phân tách hàng nghìn và hậu tố ` đ` (`45.000 đ`). Công thức làm tròn giảm giá `%` dùng phép toán số nguyên nửa lên đến `1.000 đ` theo BR-01.
 - **Ngôn ngữ (`CLV-18`):** Toàn bộ chuỗi kiểm tra độ dài chạy `.trim()` và tính theo độ dài chuỗi Unicode chuẩn NFC; tìm kiếm món ăn dùng cột/hàm bỏ dấu tiếng Việt.
 
-## 7. Cấu hình
-Tệp `src/lib/env.ts` kiểm tra toàn bộ biến môi trường bắt buộc (khai báo tại `13-DEPLOYMENT.md`) ngay khi máy chủ khởi động bằng Zod. Nếu thiếu hoặc sai định dạng bất kỳ biến bắt buộc nào, tiến trình dừng ngay lập tức với thông báo chỉ rõ tên biến bị thiếu (không in giá trị).
+- **Cấu trúc chuỗi VietQR (`src/lib/vietqr.ts`):** Tuân thủ EMVCo QRCode NAPAS247: Tag `00=01`, Tag `01=12` (QR động có số tiền), Tag `38` chứa `00=A000000727`, `01` (`00=VIETQR_BANK_BIN`, `01=VIETQR_ACCOUNT_NO`), `02=QRIBFTTA`; Tag `53=704` (VND); Tag `54` = `total_vnd` (bỏ qua nếu bằng `0`); Tag `58=VN`; Tag `62` (`08=order_number`); Tag `6304` + mã kiểm tra CRC-16/CCITT-FALSE (`0x1021`, giá trị khởi tạo `0xFFFF`).
+- **Môi trường & Cấu hình (`src/lib/env.ts`):** Tệp `src/lib/env.ts` kiểm tra các biến môi trường bắt buộc khi khởi động theo ngữ cảnh: ứng dụng Next.js bắt buộc `DATABASE_URL`, `SESSION_SECRET`, `APP_URL`, `VIETQR_BANK_BIN`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`, `SHOP_NAME`, `SHOP_ADDRESS`, `TRUSTED_PROXY`, `TZ`; biến `DATABASE_URL_TEST` chỉ kiểm tra khi chạy test; biến `BACKUP_DIR` chỉ kiểm tra trong `scripts/backup-db.sh`. Thiếu biến bắt buộc sẽ dừng ngay và in tên biến thiếu.
 
 ## 8. Lệnh chuẩn
 | Mục đích | Lệnh |
@@ -111,6 +113,7 @@ Tệp `src/lib/env.ts` kiểm tra toàn bộ biến môi trường bắt buộc 
 | Cài đặt thư viện | `npm ci` |
 | Chạy môi trường phát triển | `npm run dev` |
 | Chạy migration / nạp dữ liệu mẫu | `npm run db:migrate` / `npm run db:seed` |
+| Tạo tài khoản Chủ quán (production) | `npm run db:create-owner -- --username=<user> --name="<ten>"` |
 | Lint / Kiểm tra kiểu / Test / Build | `npm run lint` / `npm run typecheck` / `npm test` / `npm run build` |
 | **CHECK (chạy lần lượt 4 bước trên trước mỗi commit, tương thích cả Windows và Linux)** | `npm run check` |
 | Chạy kiểm thử E2E | `npm run test:e2e` |
@@ -128,12 +131,12 @@ Tệp `src/lib/env.ts` kiểm tra toàn bộ biến môi trường bắt buộc 
 
 ### ADR-02: Dùng Server-Sent Events (SSE) kèm đồng bộ dự phòng cho quầy pha chế
 - **Bối cảnh:** Quầy pha chế cần thấy đơn mới trong ≤ 2 giây và Thu ngân cần thấy ngay khi món chuyển sang `Xong`, trong điều kiện mạng Wi-Fi quán có thể chập chờn.
-- **Quyết định:** Cung cấp endpoint SSE (`API-21`) đẩy sự kiện ngay khi có đơn mới hoặc đổi trạng thái món, kết hợp tự động kết nối lại của `EventSource` và đồng bộ bổ sung mỗi 5 giây khi phát hiện mất/khôi phục kết nối.
-- **Hệ quả:** Không cần vận hành thêm Redis hoặc máy chủ WebSocket riêng biệt mà vẫn đảm bảo độ trễ ≤ 2 giây cho quy mô 1 quán (5–10 thiết bị kết nối đồng thời).
+- **Quyết định:** Cung cấp endpoint SSE (`API-21`) dùng `EventEmitter` gắn trên `globalThis` đẩy sự kiện ngay khi có đơn mới hoặc đổi trạng thái món, tách payload không chứa trường tiền cho vai trò `barista`, kết hợp tự động kết nối lại của `EventSource` và đồng bộ bổ sung mỗi 5 giây khi phát hiện mất/khôi phục kết nối.
+- **Hệ quả:** Không cần vận hành thêm Redis hoặc máy chủ WebSocket riêng biệt mà vẫn đảm bảo độ trễ ≤ 2 giây cho quy mô 1 quán (5–10 thiết bị kết nối đồng thời); yêu cầu triển khai trên đúng 1 tiến trình Node.js (single-instance).
 
 ### ADR-03: Quản lý phiên server-side qua bảng `sessions` và cookie `HttpOnly`
 - **Bối cảnh:** Nhân viên đăng nhập bằng `username` + `password`, cần thu hồi phiên ngay lập tức khi khóa tài khoản nhân viên nghỉ việc và bảo vệ chống XSS.
-- **Quyết định:** Lưu mã phiên ngẫu nhiên 32 byte đã băm SHA-256 trong bảng `sessions`, cấp cookie `HttpOnly; Secure; SameSite=Lax` (hạn 12 giờ cho 1 ngày bán hàng) và kiểm tra trực tiếp trạng thái `is_active` của nhân viên.
+- **Quyết định:** Lưu mã phiên ngẫu nhiên 32 byte đã băm SHA-256 trong bảng `sessions`, cấp cookie `HttpOnly; SameSite=Lax` (bật `Secure` khi `APP_URL` dùng `https://`, tắt khi `http://` ở local; hạn 12 giờ cho 1 ngày bán hàng, hết hạn nếu không có thao tác chủ động quá 4 giờ) và kiểm tra trực tiếp trạng thái `is_active` của nhân viên.
 - **Hệ quả:** Khóa tài khoản là mất quyền ngay lập tức ở mọi thiết bị; đơn giản hơn JWT xoay vòng và phù hợp quy mô 1 quán.
 
 ### ADR-04: Dùng khóa dòng `FOR UPDATE` + `Idempotency-Key` + `version` chống bấm đúp và xung đột đồng thời
