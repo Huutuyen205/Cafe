@@ -86,7 +86,7 @@ flowchart TD
 |---|---|---|---|---|
 | Nút Mang đi | Button accent | `"+ Đơn mang đi"` | Mở `SCR-03?type=takeaway` | Vô hiệu nếu chưa mở ca (hiện thông báo bấm để tới `SCR-06`) |
 | Nút Mở ca nhanh | Banner button | `"Mở ca để bắt đầu bán"` | Điều hướng sang `SCR-06` | Ẩn khi đã có ca đang mở |
-| Thẻ bàn | Card button | Tên bàn, trạng thái, tổng tiền | Bấm để mở `SCR-03?tableId=...` | Ẩn bàn có `is_active = false` |
+| Thẻ bàn | Card button | Tên bàn, trạng thái, tổng tiền | Bấm để mở `SCR-03?tableId=<id>` | Ẩn bàn có `is_active = false` |
 | Bộ lọc trạng thái | Segmented pills | `Tất cả`, `Trống`, `Có khách` | Lọc danh sách bàn ngay trên trình duyệt | Không bao giờ vô hiệu |
 - **Trạng thái:**
 | Trạng thái | Hiển thị (nguyên văn) |
@@ -147,7 +147,7 @@ flowchart TD
   - **Xử lý lỗi:** `ERR-001` → hiện lỗi dưới từng ô; `ERR-401` → giữ nháp ở `localStorage` và chuyển SCR-01; `ERR-403` → hiện `"Mã PIN duyệt của Quản lý không chính xác"`; `ERR-409` → hiện thông báo xung đột ở mục 6 và tải lại `API-10`; `ERR-429` → khóa nhập PIN 15 phút; `ERR-601`/`ERR-603`/`ERR-605`/`ERR-606`/`ERR-608`/`ERR-610` → hiện thông báo tiếng Việt tương ứng; lỗi mạng → giữ nguyên giỏ nháp và dùng cùng `Idempotency-Key` khi bấm thử lại.
   - **Chống bấm hai lần:** Mọi nút ghi (`Gửi pha chế`, `Thanh toán`, `Xác nhận giảm giá`, `Tách bàn`, `Gộp bàn`, `Hủy`) vô hiệu từ lúc bấm đến khi xong và đính kèm `Idempotency-Key` (UUID v4).
   - **Trạng thái cục bộ:** Giỏ nháp theo bàn (`pos_draft_<tableId_or_takeaway>`) lưu trong `localStorage`, từ khóa tìm món, danh mục đang chọn, `pendingIdempotencyKey`.
-  - **Kiểm tra phía giao diện:** Kiểm tra số lượng 1–50, `cash_received_vnd >= total_vnd`, `cancel_reason` 3–200 ký tự, `approver_pin` đúng 6 chữ số; máy chủ kiểm tra lại toàn bộ.
+  - **Kiểm tra phía giao diện:** Kiểm tra số lượng 1–50, `cash_received_vnd >= total_vnd`, `cancel_reason` 3–200 ký tự, `approver_pin` đúng 6 chữ số; nếu bấm "Thanh toán (F9)" khi vẫn còn món nháp chưa gửi thì hiện thông báo `"Còn món nháp chưa gửi pha chế. Vui lòng gửi pha chế hoặc xóa món nháp trước khi thanh toán."`; máy chủ kiểm tra lại toàn bộ.
 
 ### SCR-04: Hóa đơn in nhiệt 80mm
 - **Vai trò được vào:** Chủ quán, Quản lý, Thu ngân · **User story:** US-07 · **Đường dẫn:** `/hoa-don/[id]`
@@ -193,7 +193,7 @@ flowchart TD
 | Rỗng | `"Hiện chưa có đơn nào cần pha chế."` |
 | Lỗi tải | `"Mất kết nối tới máy chủ pha chế. Hệ thống đang tự động thử kết nối lại"` kèm nút `[Tải lại ngay]` |
 | Không có quyền | Vai trò `Thu ngân` truy cập bị chuyển về `SCR-02` kèm `"Bạn không có quyền truy cập trang này"` |
-| Có dữ liệu | Các phiếu đơn có món `Chờ` / `Đang làm`, tự cập nhật khi có đơn mới hoặc hủy món |
+| Có dữ liệu | Các phiếu đơn có ít nhất 1 món `Chờ` hoặc `Đang làm`, tự cập nhật khi có đơn mới hoặc hủy món; khi mọi món trong đơn đều đã `Xong` hoặc `Đã hủy`, thẻ đơn tự động rời khỏi màn hình pha chế |
 - **Xác nhận và thông báo:** Toast `"Đã cập nhật món sang Đang làm"`, `"Đã hoàn thành món"`, `"Đã tắt món: <tên món>"`.
 - **Dữ liệu màn hình (Frontend):**
 | Thời điểm | API | Tham số | Dùng dữ liệu nào | Làm mới khi |

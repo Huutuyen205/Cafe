@@ -6,7 +6,7 @@
 - Mọi TC của milestone đạt và ghi kết quả thật vào bảng trạng thái bên dưới.
 - Migration chạy được từ cơ sở dữ liệu trống; seed chạy lặp lại được an toàn.
 - Không có lỗi trong console trình duyệt ở mọi màn hình thuộc milestone.
-- Không còn `TODO`/`FIXME` trong mã nguồn của milestone.
+- Không còn ghi chú công việc bỏ dở hoặc mã tạm trong mã nguồn của milestone.
 - Nếu phát sinh thay đổi tài liệu thì đã cập nhật file sở hữu và ghi `CR-xx` vào `00-INDEX.md` trước khi sửa code.
 
 ## 2. Milestone

@@ -162,7 +162,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-07: GET `/api/v1/shifts/current`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân · **US:** US-02, US-14
 - **Request:** Không có.
-- **Response 200:** `{ "shift": { "id": "uuid", "status": "open", "opening_cash_vnd": 500000, "cash_sales_vnd": 600000, "qr_sales_vnd": 300000, "card_sales_vnd": 100000, "paid_orders_count": 12, "open_orders_count": 2, "opened_by_name": "Lê Minh Châu", "opened_at": "...", "version": 1 } }` (hoặc `{ "shift": null }` nếu chưa mở ca).
+- **Response 200:** `{ "shift": { "id": "uuid", "status": "open", "opening_cash_vnd": 500000, "cash_sales_vnd": 600000, "qr_sales_vnd": 300000, "card_sales_vnd": 100000, "paid_orders_count": 12, "open_orders_count": 2, "opened_by_name": "Lê Minh Châu", "opened_at": "2026-12-12T00:00:00.000Z", "version": 1 } }` (hoặc `{ "shift": null }` nếu chưa mở ca).
 - **Lỗi có thể trả:** `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
@@ -198,7 +198,23 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `order_type` | enum | Có | `dine_in` hoặc `takeaway` |
 | `table_id` | uuid | Có nếu `dine_in` | Bàn tồn tại và `is_active = true`; `null` nếu `takeaway` |
 | `items` | array | Có | `1..30` phần tử, mỗi phần tử `{ menu_item_size_id: uuid, topping_ids: uuid[] (0..10), quantity: int (1..50), note?: string (<= 150) }` |
-- **Response 201:** `{ "order": { "id": "uuid", "order_number": "CF-20261212-0001", "status": "open", "order_type": "dine_in", "table_id": "uuid", "subtotal_vnd": 95000, "discount_vnd": 0, "total_vnd": 95000, "version": 1, "items": [...] } }`
+- **Response 201:**
+```json
+{
+  "order": {
+    "id": "uuid",
+    "order_number": "CF-20261212-0001",
+    "status": "open",
+    "order_type": "dine_in",
+    "table_id": "uuid",
+    "subtotal_vnd": 95000,
+    "discount_vnd": 0,
+    "total_vnd": 95000,
+    "version": 1,
+    "items": []
+  }
+}
+```
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-409` (bàn vừa có đơn mở khác), `ERR-601`, `ERR-603`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction đọc ca `open`, đọc snapshot giá từ `menu_items`/`menu_item_sizes`/`toppings`, chèn `orders`, `order_items`, `order_item_toppings`, `idempotency_keys`; phát SSE sự kiện `order_updated`. · **Idempotent:** Có (qua `Idempotency-Key`).
 
@@ -282,7 +298,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `version` | integer | Có | `>= 1` |
 | `payment_method` | enum | Có | `cash`, `qr_transfer`, hoặc `card` |
 | `cash_received_vnd` | integer | Có nếu `cash` | `>= total_vnd` và `<= 500000000` |
-- **Response 200:** `{ "order": { "id": "uuid", "order_number": "CF-20261212-0001", "status": "paid", "payment_method": "cash", "total_vnd": 90000, "cash_received_vnd": 100000, "change_vnd": 10000, "paid_at": "..." } }`
+- **Response 200:** `{ "order": { "id": "uuid", "order_number": "CF-20261212-0001", "status": "paid", "payment_method": "cash", "total_vnd": 90000, "cash_received_vnd": 100000, "change_vnd": 10000, "paid_at": "2026-12-12T08:30:00.000Z" } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-605`, `ERR-608`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa `orders` `FOR UPDATE`, kiểm tra còn ≥ 1 món khác `cancelled`, cập nhật `status = 'paid'`, `paid_at = now()`, lưu `idempotency_keys`; phát SSE cập nhật sơ đồ bàn và KDS. · **Idempotent:** Có.
 
@@ -294,7 +310,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `version` | integer | Có | `>= 1` |
 | `target_table_id` | uuid | Có | Bàn đang `available`, `is_active = true` |
 | `items` | array | Có | `1..30` phần tử `{ order_item_id: uuid, quantity: int (>= 1) }` |
-- **Response 200:** `{ "source_order": {...}, "target_order": {...} }`
+- **Response 200:** Trả `{ "source_order": <đối tượng order như API-10>, "target_order": <đối tượng order như API-10> }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-605`, `ERR-606`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa `orders` nguồn + `cafe_tables` đích, tạo đơn mới tại bàn đích, di chuyển hoặc tách số lượng dòng `order_items` + `order_item_toppings` giữ nguyên `kitchen_status`, tính lại tổng tiền hai đơn, lưu `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
@@ -305,7 +321,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 |---|---|---|---|
 | `version` | integer | Có | `>= 1` của đơn nguồn |
 | `target_table_id` | uuid | Có | Khác bàn nguồn và đang có đơn `open` |
-- **Response 200:** `{ "target_order": {...}, "merged_from_order_id": "uuid" }`
+- **Response 200:** Trả `{ "target_order": <đối tượng order như API-10>, "merged_from_order_id": "uuid" }`.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-605`, `ERR-606`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa 2 đơn `open` theo thứ tự ID tăng dần, chuyển các `order_items` chưa hủy sang `target_order`, đóng đơn nguồn (`status = 'cancelled'`, `cancel_reason = 'Gộp vào <tên bàn đích>'`), tính lại tiền đơn đích, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
@@ -317,7 +333,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `version` | integer | Có | `>= 1` |
 | `cancel_reason` | string | Có | `3..200` ký tự |
 | `approver_pin` | string | Có nếu vai trò `cashier` | `^[0-9]{6}$` của `manager`/`owner` |
-- **Response 200:** `{ "order": { "id": "uuid", "status": "cancelled", "cancel_reason": "...", "cancelled_at": "..." } }`
+- **Response 200:** `{ "order": { "id": "uuid", "status": "cancelled", "cancel_reason": "Khách đổi ý", "cancelled_at": "2026-12-12T08:20:00.000Z" } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-429`, `ERR-605`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa `orders`, cập nhật `orders.status = 'cancelled'` và mọi `order_items.kitchen_status = 'cancelled'`, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
@@ -329,7 +345,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | `version` | integer | Có | `>= 1` |
 | `cancel_reason` | string | Có | `3..200` ký tự |
 | `approver_pin` | string | Có điều kiện | `^[0-9]{6}$` nếu `cashier` hủy món đang `making`/`done` |
-- **Response 200:** `{ "order": {...} }`
+- **Response 200:** Trả đối tượng `{ "order": <đối tượng order như API-10> }` đã cập nhật tiền đơn và trạng thái món.
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-429`, `ERR-605`, `ERR-610`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa `orders` & `order_items`, đặt `kitchen_status = 'cancelled'` (nếu là món cuối cùng khác `cancelled` thì hủy luôn đơn cha theo BR-07), tính lại tổng đơn, ghi `audit_logs` + `idempotency_keys`; phát SSE. · **Idempotent:** Có.
 
@@ -362,7 +378,7 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 | Trường | Kiểu | Bắt buộc | Ràng buộc |
 |---|---|---|---|
 | `kitchen_status` | enum | Có | `making` (từ `waiting`) hoặc `done` (từ `making`) |
-- **Response 200:** `{ "item": { "id": "uuid", "order_id": "uuid", "kitchen_status": "done", "done_at": "..." } }`
+- **Response 200:** `{ "item": { "id": "uuid", "order_id": "uuid", "kitchen_status": "done", "done_at": "2026-12-12T08:22:00.000Z" } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-607`, `ERR-500`.
 - **Ghi vào DB:** Transaction khóa `order_items` `FOR UPDATE`, kiểm tra chiều chuyển hợp lệ, cập nhật `kitchen_status` và `making_at`/`done_at`; phát SSE cập nhật quầy thu ngân và quầy pha chế. · **Idempotent:** Có (nếu đã đúng trạng thái đích trả 200? Không: giữ nghiêm quy tắc BR-11/ERR-607 nếu gửi sai bước nhảy).
 
@@ -413,21 +429,21 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-24: PATCH `/api/v1/menu/categories/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11
 - **Request:** `{ "name"?: string (2..60), "sort_order"?: int (0..999), "is_active"?: boolean, "delete"?: boolean }`
-- **Response 200:** `{ "category": {...} }`
+- **Response 200:** `{ "category": { "id": "uuid", "name": "Trà trái cây", "sort_order": 2, "is_active": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409` (trùng tên hoặc xóa danh mục đang còn món hoạt động), `ERR-500`.
 - **Ghi vào DB:** Cập nhật hoặc xóa mềm `categories`. · **Idempotent:** Có.
 
 ### API-25: POST `/api/v1/menu/items`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11 · **BR:** BR-08
 - **Request:** `{ "category_id": uuid, "name": string (1..100), "description"?: string (<=300), "is_available": boolean, "sizes": [{ "size_name": string (1..20), "price_vnd": int (0..10000000) }] (1..5 phần tử) }`
-- **Response 201:** `{ "item": {...} }`
+- **Response 201:** `{ "item": { "id": "uuid", "category_id": "uuid", "name": "Cà phê muối", "is_available": true, "sizes": [] } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409` (trùng tên trong danh mục), `ERR-500`.
 - **Ghi vào DB:** Transaction chèn `menu_items` (tự sinh `name_unaccent`) và `menu_item_sizes`; phát SSE `menu_updated`. · **Idempotent:** Không.
 
 ### API-26: PATCH `/api/v1/menu/items/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11 · **BR:** BR-08
 - **Request:** `{ "category_id"?: uuid, "name"?: string (1..100), "description"?: string (<=300), "is_available"?: boolean, "sizes"?: [{ "id"?: uuid, "size_name": string (1..20), "price_vnd": int (0..10000000) }] }`
-- **Response 200:** `{ "item": {...} }`
+- **Response 200:** `{ "item": { "id": "uuid", "category_id": "uuid", "name": "Cà phê sữa đá", "is_available": true, "sizes": [] } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-500`.
 - **Ghi vào DB:** Transaction cập nhật `menu_items` & `menu_item_sizes` (size cũ bị gỡ khỏi danh sách được đặt `deleted_at = now()` để không làm hỏng khóa ngoại của `order_items`), ghi `audit_logs` nếu đổi giá; phát SSE `menu_updated`. · **Idempotent:** Có.
 
@@ -441,28 +457,28 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-28: POST `/api/v1/menu/toppings`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11
 - **Request:** `{ "name": string (1..60), "price_vnd": int (0..500000), "is_available": boolean }`
-- **Response 201:** `{ "topping": {...} }`
+- **Response 201:** `{ "topping": { "id": "uuid", "name": "Kem cheese", "price_vnd": 8000, "is_available": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-409`, `ERR-500`.
 - **Ghi vào DB:** Chèn `toppings`; phát SSE `menu_updated`. · **Idempotent:** Không.
 
 ### API-29: PATCH `/api/v1/menu/toppings/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-11
 - **Request:** `{ "name"?: string (1..60), "price_vnd"?: int (0..500000), "is_available"?: boolean, "delete"?: boolean }`
-- **Response 200:** `{ "topping": {...} }`
+- **Response 200:** `{ "topping": { "id": "uuid", "name": "Kem cheese", "price_vnd": 8000, "is_available": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409`, `ERR-500`.
 - **Ghi vào DB:** Cập nhật hoặc xóa mềm `toppings`; phát SSE `menu_updated`. · **Idempotent:** Có.
 
 ### API-30: POST `/api/v1/tables`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-12
 - **Request:** `{ "name": string (1..30), "sort_order": int (0..999), "is_active": boolean }`
-- **Response 201:** `{ "table": {...} }`
+- **Response 201:** `{ "table": { "id": "uuid", "name": "Bàn 21", "sort_order": 21, "is_active": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-409`, `ERR-500`.
 - **Ghi vào DB:** Chèn `cafe_tables`; phát SSE `order_updated`. · **Idempotent:** Không.
 
 ### API-31: PATCH `/api/v1/tables/[id]`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-12
 - **Request:** `{ "name"?: string (1..30), "sort_order"?: int (0..999), "is_active"?: boolean }`
-- **Response 200:** `{ "table": {...} }`
+- **Response 200:** `{ "table": { "id": "uuid", "name": "Bàn 21", "sort_order": 21, "is_active": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-409` (tắt bàn đang có đơn `open` hoặc trùng tên), `ERR-500`.
 - **Ghi vào DB:** Cập nhật `cafe_tables`. · **Idempotent:** Có.
 
@@ -476,23 +492,23 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-33: GET `/api/v1/users`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-13
 - **Request:** Query `q` (tìm theo tên/username), `role` (`owner|manager|cashier|barista`), `page`, `page_size`.
-- **Response 200:** `{ "items": [{ "id": "uuid", "username": "thungan01", "full_name": "Lê Minh Châu", "role": "cashier", "has_pin": false, "is_active": true, "created_at": "..." }], "total": 4, "page": 1, "page_size": 20 }`
+- **Response 200:** `{ "items": [{ "id": "uuid", "username": "thungan01", "full_name": "Lê Minh Châu", "role": "cashier", "has_pin": false, "is_active": true, "created_at": "2026-12-12T00:00:00.000Z" }], "total": 4, "page": 1, "page_size": 20 }`
 - **Lỗi có thể trả:** `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
 ### API-34: POST `/api/v1/users`
 - **Quyền:** Chủ quán, Quản lý (Quản lý chỉ được tạo `cashier`/`barista`) · **US:** US-13 · **BR:** BR-13
 - **Request:** `{ "username": string, "full_name": string (2..80), "role": enum, "password": string (6..72), "approval_pin"?: string (6 digits if owner/manager), "is_active": boolean }`
-- **Response 201:** `{ "user": { "id": "uuid", "username": "...", "full_name": "...", "role": "...", "is_active": true } }`
+- **Response 201:** `{ "user": { "id": "uuid", "username": "thungan02", "full_name": "Nguyễn Minh Anh", "role": "cashier", "is_active": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-409` (trùng `username`), `ERR-500`.
 - **Ghi vào DB:** Băm `password` và `approval_pin`, chèn `users` + `audit_logs`. · **Idempotent:** Không.
 
 ### API-35: PATCH `/api/v1/users/[id]`
 - **Quyền:** Chủ quán, Quản lý (Quản lý không được sửa `owner`/`manager` hoặc nâng quyền lên `owner`/`manager`) · **US:** US-13 · **BR:** BR-13
 - **Request:** `{ "full_name"?: string (2..80), "role"?: enum, "password"?: string (6..72), "approval_pin"?: string (6 digits), "is_active"?: boolean }`
-- **Response 200:** `{ "user": {...} }`
+- **Response 200:** `{ "user": { "id": "uuid", "username": "thungan02", "full_name": "Nguyễn Minh Anh", "role": "cashier", "is_active": true } }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-404`, `ERR-609` (khóa `owner` hoạt động cuối cùng), `ERR-500`.
-- **Ghi vào DB:** Transaction khóa `users`, cập nhật thông tin, nếu `is_active = false` hoặc đổi mật khẩu thì xóa `sessions` của user đó, ghi `audit_logs`. · **Idempotent:** Có.
+- **Ghi vào DB:** Transaction khóa `users`, cập nhật thông tin, nếu bật lại `is_active = true` thì đặt lại `failed_login_attempts = 0, locked_until = NULL, failed_pin_attempts = 0, pin_locked_until = NULL`, nếu đặt `is_active = false` hoặc đổi mật khẩu thì xóa `sessions` của user đó, ghi `audit_logs`. · **Idempotent:** Có.
 
 ### API-36: GET `/api/v1/reports/revenue`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-15 · **BR:** BR-01, BR-02
@@ -519,13 +535,13 @@ Mọi phản hồi lỗi có HTTP status `4xx` hoặc `5xx` tuân thủ cấu tr
 ### API-38: GET `/api/v1/reports/cancellations`
 - **Quyền:** Chủ quán, Quản lý · **US:** US-16 · **BR:** BR-07
 - **Request:** Query `from_date`, `to_date`, `type` (`all|order|item`), `actor_id` (uuid), `page`, `page_size`.
-- **Response 200:** `{ "items": [{ "id": "uuid", "type": "item", "order_number": "CF-20261212-0005", "table_name": "Bàn 02", "item_summary": "Trà đào cam sả (M) x1", "amount_vnd": 39000, "reason": "Khách đổi món", "actor_name": "Lê Minh Châu", "approved_by_name": "Trần Thị Bình", "cancelled_at": "..." }], "total": 3, "page": 1, "page_size": 20 }`
+- **Response 200:** `{ "items": [{ "id": "uuid", "type": "item", "order_number": "CF-20261212-0005", "table_name": "Bàn 02", "item_summary": "Trà đào cam sả (M) x1", "amount_vnd": 39000, "reason": "Khách đổi món", "actor_name": "Lê Minh Châu", "approved_by_name": "Trần Thị Bình", "cancelled_at": "2026-12-12T08:40:00.000Z" }], "total": 3, "page": 1, "page_size": 20 }`
 - **Lỗi có thể trả:** `ERR-001`, `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.
 
 ### API-39: GET `/api/v1/shifts`
 - **Quyền:** Chủ quán, Quản lý, Thu ngân (Thu ngân chỉ xem ca của mình) · **US:** US-14
 - **Request:** Query `page`, `page_size`.
-- **Response 200:** `{ "items": [{ "id": "uuid", "status": "closed", "opened_by_name": "Lê Minh Châu", "closed_by_name": "Lê Minh Châu", "opening_cash_vnd": 500000, "expected_cash_vnd": 2000000, "actual_cash_vnd": 1990000, "difference_vnd": -10000, "note": "Thiếu tiền lẻ", "opened_at": "...", "closed_at": "..." }], "total": 5, "page": 1, "page_size": 20 }`
+- **Response 200:** `{ "items": [{ "id": "uuid", "status": "closed", "opened_by_name": "Lê Minh Châu", "closed_by_name": "Lê Minh Châu", "opening_cash_vnd": 500000, "expected_cash_vnd": 2000000, "actual_cash_vnd": 1990000, "difference_vnd": -10000, "note": "Thiếu tiền lẻ", "opened_at": "2026-12-12T00:00:00.000Z", "closed_at": "2026-12-12T07:00:00.000Z" }], "total": 5, "page": 1, "page_size": 20 }`
 - **Lỗi có thể trả:** `ERR-401`, `ERR-403`, `ERR-500`.
 - **Ghi vào DB:** Không. · **Idempotent:** Có.

@@ -69,7 +69,7 @@ Tệp `.env.example` chỉ chứa tên biến và định dạng mẫu, tuyệt 
 
 ## 6. Rollback
 - **Rollback mã nguồn ứng dụng:** Checkout tag phiên bản ổn định trước đó (`git checkout v1.x.y`) và build lại container `docker compose up -d --build app` (mất ≤ 2 phút).
-- **Rollback khi migration lỗi (`OD-02`):** Mọi file migration đặt tên đánh số tuần tự (`0001_init.sql`, `0002_...sql`) và chạy trong 1 transaction DB (`BEGIN ... COMMIT`) nên nếu lỗi cú pháp sẽ tự động rollback toàn bộ. Nếu cần hoàn tác dữ liệu sau khi migration đã áp dụng, khôi phục bản `pg_dump` mới nhất ngay trước thời điểm deploy rồi khởi động lại container ứng dụng phiên bản cũ.
+- **Rollback khi migration lỗi (`OD-02`):** Mọi file migration đặt tên đánh số tuần tự (`0001_init.sql`, `0002_ten_thay_doi.sql`) và chạy trong 1 transaction DB (`BEGIN` đến `COMMIT`) nên nếu lỗi cú pháp sẽ tự động rollback toàn bộ. Nếu cần hoàn tác dữ liệu sau khi migration đã áp dụng, khôi phục bản `pg_dump` mới nhất ngay trước thời điểm deploy rồi khởi động lại container ứng dụng phiên bản cũ.
 
 ## 7. Sao lưu và khôi phục
 - **Lịch sao lưu (`NFR-07`, `OD-03`):** Cronjob trên máy chủ chạy `scripts/backup-db.sh` hằng ngày lúc `03:00` sáng theo giờ Việt Nam (`Asia/Ho_Chi_Minh`):

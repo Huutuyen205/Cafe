@@ -27,7 +27,7 @@ flowchart LR
 | Cơ sở dữ liệu | PostgreSQL (qua thư viện `pg`) | PostgreSQL 17 / `pg` 8.x | Ổn định, hỗ trợ mạnh giao dịch `SERIALIZABLE` / khóa dòng `FOR UPDATE`, JSONB và truy vấn thống kê báo cáo; dễ tự host VPS chi phí thấp hoặc PaaS miễn phí | SQLite: hạn chế khi đồng thời nhiều thiết bị ghi (thu ngân + pha chế) và tách dịch vụ khi lên VPS |
 | Kiểm tra dữ liệu | Zod | 3.x | Khai báo schema một lần, kiểm tra đầu vào tại Route Handlers và biểu mẫu trình duyệt | Joi / Yup: tích hợp TypeScript kém gọn hơn Zod |
 | Bảo mật mật khẩu & PIN | `bcryptjs` | 2.x | Thuật toán bcrypt chuẩn (cost 12 cho mật khẩu, cost 10 cho PIN), không cần biên dịch native C++ khi deploy Docker/VPS | Lưu SHA-256 thuần: dễ bị tấn công vét cạn không an toàn |
-| Tạo mã VietQR | `vietqr` hoặc chuỗi chuẩn NAPAS EMVCo (`qrcode`) | `qrcode` 1.x | Sinh mã QR nội địa ngay trên trình duyệt/server bằng dữ liệu BIN + số tài khoản cấu hình, không tốn phí cổng thanh toán | Tích hợp cổng thanh toán trả phí: tốn phí giao dịch và ngoài phạm vi bản đầu |
+| Tạo mã VietQR | Chuẩn NAPAS EMVCo (`qrcode`) | `qrcode` 1.x | Sinh chuỗi QR chuẩn EMVCo (CRC16-CCITT) ngay trên máy chủ/trình duyệt từ `VIETQR_BANK_BIN`, `VIETQR_ACCOUNT_NO`, `total_vnd`, `order_number`, không tốn phí cổng thanh toán | Tích hợp cổng thanh toán trả phí: tốn phí giao dịch và ngoài phạm vi bản đầu |
 | Kiểm thử | Vitest + Playwright | Vitest 3.x / Playwright 1.x | Vitest chạy unit/integration test; Playwright chạy E2E luồng 30 giây, SSE 2 giây và giao diện máy tính bảng | Jest + Cypress: nặng hơn và khởi động chậm hơn trên CI/local |
 
 ## 3. Cấu trúc thư mục
@@ -92,7 +92,7 @@ flowchart LR
 - **Quy tắc cấm:** Cấm dùng `any`, cấm dùng số thực (`float`/`Number` không làm tròn) cho phép tính tiền tệ, cấm ghép chuỗi SQL (chỉ dùng tham số `$1, $2` qua thư viện `pg`), cấm để lại `console.log` trong mã nguồn giao (dùng `logger.ts`), cấm `dangerouslySetInnerHTML`.
 
 ## 5. Xử lý lỗi và log
-- **Định dạng lỗi API chung:** Mọi lỗi từ `/api/v1/*` đều trả JSON thống nhất `{ "error": { "code": "ERR-xxx", "message": "...", "details": [...], "requestId": "..." } }` (chi tiết bảng mã trong `07-API.md`).
+- **Định dạng lỗi API chung:** Mọi lỗi từ `/api/v1/*` đều trả JSON thống nhất gồm các trường `error.code`, `error.message`, `error.details`, `error.requestId` (chi tiết cấu trúc và bảng mã trong `07-API.md`).
 - **Lỗi không lường trước (`OD-04`):** Bắt ngoại lệ ở tầng bao bọc Route Handler, ghi log chi tiết (kèm stack trace) vào stdout dạng JSON ở máy chủ, nhưng chỉ trả về client mã HTTP `500`, `ERR-500` và thông báo chung `"Có lỗi hệ thống xảy ra. Vui lòng thử lại."` (không lộ stack trace hay câu lệnh SQL).
 - **Frontend:** Đặt `src/app/error.tsx` làm error boundary toàn trang và hàm `apiClient()` tập trung để tự động nhận diện `ERR-401` (đẩy về SCR-01 giữ nguyên giỏ nháp cục bộ), `ERR-409` (tải lại dữ liệu mới) và lỗi mất mạng (giữ dữ liệu đang nhập và cho phép thử lại).
 - **Log có cấu trúc (`CLV-19`, `OD-07`):** Mọi bản ghi log xuất ra stdout dưới dạng JSON gồm `{ timestamp, level, requestId, userId, method, path, status, durationMs, message }`. Hàm `sanitizeLog()` tự động che dấu các khóa `password`, `approval_pin`, `pin`, `session_token`, `cookie`, `authorization` thành `"[REDACTED]"`.
@@ -112,7 +112,7 @@ Tệp `src/lib/env.ts` kiểm tra toàn bộ biến môi trường bắt buộc 
 | Chạy môi trường phát triển | `npm run dev` |
 | Chạy migration / nạp dữ liệu mẫu | `npm run db:migrate` / `npm run db:seed` |
 | Lint / Kiểm tra kiểu / Test / Build | `npm run lint` / `npm run typecheck` / `npm test` / `npm run build` |
-| **CHECK (chạy lần lượt 4 bước trên trước mỗi commit)** | `npm run check` |
+| **CHECK (chạy lần lượt 4 bước trên trước mỗi commit, tương thích cả Windows và Linux)** | `npm run check` |
 | Chạy kiểm thử E2E | `npm run test:e2e` |
 
 ## 9. Chiến lược kiểm thử
