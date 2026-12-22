@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getUncertainPosDraftForUser,
+  getLogoutPendingWarningsForUser,
   performSharedLogout,
+  type LogoutPendingWarnings,
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { useEventStream, type ServerEventName } from '@/components/events/use-event-stream';
@@ -34,7 +35,6 @@ import {
   type KdsAdvanceKind,
 } from '@/modules/kds/client-policy';
 import type { KdsQueueDto, KdsTicket } from '@/modules/kds/schemas';
-import type { PendingSubmission } from '@/modules/orders/pos-utils';
 import { playKdsNewTicketChime } from './kds-sound';
 import { KdsTicketCard } from './kds-ticket-card';
 import { OutOfStockDrawer } from './out-of-stock-drawer';
@@ -77,7 +77,7 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
+  const [logoutWarnings, setLogoutWarnings] = useState<LogoutPendingWarnings | null>(null);
 
   const cursorRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
@@ -664,18 +664,18 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
     if (!result.ok) {
       setLogoutError(result.message);
       setLoggingOut(false);
-      setLogoutWarningPending(null);
+      setLogoutWarnings(null);
       return;
     }
-    setLogoutWarningPending(null);
+    setLogoutWarnings(null);
     router.replace('/login');
   };
 
   const handleLogout = () => {
     if (loggingOut) return;
-    const uncertain = getUncertainPosDraftForUser(currentUser.id)?.pendingSubmission ?? null;
-    if (uncertain) {
-      setLogoutWarningPending(uncertain);
+    const warnings = getLogoutPendingWarningsForUser(currentUser.id);
+    if (warnings) {
+      setLogoutWarnings(warnings);
       return;
     }
     void executeLogoutNow();
@@ -892,11 +892,25 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
                 Sơ đồ bàn
               </Link>
               <Link
+                href="/shift"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-bold"
+                style={{ borderColor: 'var(--color-kds-border-subtle)' }}
+              >
+                Ca làm việc
+              </Link>
+              <Link
                 href="/admin/menu"
                 className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-bold"
                 style={{ borderColor: 'var(--color-kds-border-subtle)' }}
               >
                 Quản trị
+              </Link>
+              <Link
+                href="/admin/reports"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-bold"
+                style={{ borderColor: 'var(--color-kds-border-subtle)' }}
+              >
+                Báo cáo
               </Link>
             </>
           )}
@@ -1069,17 +1083,23 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
         onStatusMessage={(msg) => showNotice('info', msg)}
       />
 
-      {logoutWarningPending && (
+      {logoutWarnings && (
         <LogoutWarningModal
-          pendingSubmission={logoutWarningPending}
+          pendingSubmission={logoutWarnings.posPending}
+          pendingShiftCommand={logoutWarnings.shiftPending}
           isOnPos={false}
+          isOnShift={false}
           loggingOut={loggingOut}
           onReturnToPos={() => {
-            setLogoutWarningPending(null);
+            setLogoutWarnings(null);
             router.push('/pos');
           }}
+          onReturnToShift={() => {
+            setLogoutWarnings(null);
+            router.push('/shift');
+          }}
           onConfirmForceLogout={() => void executeLogoutNow()}
-          onClose={() => setLogoutWarningPending(null)}
+          onClose={() => setLogoutWarnings(null)}
         />
       )}
     </div>

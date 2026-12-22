@@ -4,17 +4,18 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import {
-  getUncertainPosDraftForUser,
+  getLogoutPendingWarningsForUser,
   performSharedLogout,
+  type LogoutPendingWarnings,
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { ROLE_LABELS, type UserPublicDto } from '@/modules/auth/schemas';
-import type { PendingSubmission } from '@/modules/orders/pos-utils';
 
 const ADMIN_TABS = [
   { href: '/admin/menu', label: 'Thực đơn' },
   { href: '/admin/tables', label: 'Khu vực & Bàn' },
   { href: '/admin/staff', label: 'Nhân sự & PIN' },
+  { href: '/admin/reports', label: 'Báo cáo' },
 ] as const;
 
 export function AdminShell({
@@ -28,7 +29,7 @@ export function AdminShell({
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
+  const [logoutWarnings, setLogoutWarnings] = useState<LogoutPendingWarnings | null>(null);
 
   const executeLogoutNow = async () => {
     setLogoutError(null);
@@ -37,18 +38,18 @@ export function AdminShell({
     if (!result.ok) {
       setLogoutError(result.message);
       setLoggingOut(false);
-      setLogoutWarningPending(null);
+      setLogoutWarnings(null);
       return;
     }
-    setLogoutWarningPending(null);
+    setLogoutWarnings(null);
     router.replace('/login');
   };
 
   const handleLogout = () => {
     if (loggingOut) return;
-    const uncertain = getUncertainPosDraftForUser(currentUser.id)?.pendingSubmission ?? null;
-    if (uncertain) {
-      setLogoutWarningPending(uncertain);
+    const warnings = getLogoutPendingWarningsForUser(currentUser.id);
+    if (warnings) {
+      setLogoutWarnings(warnings);
       return;
     }
     void executeLogoutNow();
@@ -90,6 +91,13 @@ export function AdminShell({
             style={{ borderColor: 'rgba(255,253,249,0.35)' }}
           >
             Quầy POS
+          </Link>
+          <Link
+            href="/shift"
+            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+          >
+            Ca làm việc
           </Link>
           <Link
             href="/kds"
@@ -185,17 +193,23 @@ export function AdminShell({
         )}
         {children}
       </main>
-      {logoutWarningPending && (
+      {logoutWarnings && (
         <LogoutWarningModal
-          pendingSubmission={logoutWarningPending}
+          pendingSubmission={logoutWarnings.posPending}
+          pendingShiftCommand={logoutWarnings.shiftPending}
           isOnPos={false}
+          isOnShift={false}
           loggingOut={loggingOut}
           onReturnToPos={() => {
-            setLogoutWarningPending(null);
+            setLogoutWarnings(null);
             router.push('/pos');
           }}
+          onReturnToShift={() => {
+            setLogoutWarnings(null);
+            router.push('/shift');
+          }}
           onConfirmForceLogout={() => void executeLogoutNow()}
-          onClose={() => setLogoutWarningPending(null)}
+          onClose={() => setLogoutWarnings(null)}
         />
       )}
     </div>

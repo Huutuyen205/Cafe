@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getUncertainPosDraftForUser,
+  getLogoutPendingWarningsForUser,
   performSharedLogout,
+  type LogoutPendingWarnings,
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { RoleGuard } from '@/components/auth/role-guard';
@@ -74,7 +75,6 @@ import {
   countDraftItemQuantity,
   findTableInFloor,
   formatOrderStatusVn,
-  formatSignedVnd,
   formatVnd,
   getActiveSizes,
   loadPosDraft,
@@ -100,6 +100,7 @@ import type {
   ReservationDto,
 } from '@/modules/orders/schemas';
 import type { CurrentShiftDto } from '@/modules/shifts/schemas';
+import { describeShiftVariance } from '@/modules/shifts/shift-client-rules';
 import type { StoreDto } from '@/modules/store/schemas';
 
 const POS_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'CASHIER'];
@@ -259,7 +260,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   } | null>(null);
   const [pendingSwitchConfirm, setPendingSwitchConfirm] =
     useState<PendingSwitchConfirmState | null>(null);
-  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
+  const [logoutWarnings, setLogoutWarnings] = useState<LogoutPendingWarnings | null>(null);
 
   // VietQR code reservation
   const [reservingCode, setReservingCode] = useState(false);
@@ -579,7 +580,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     setConfigModal(null);
     setReceiptModal(null);
     setPendingSwitchConfirm(null);
-    setLogoutWarningPending(null);
+    setLogoutWarnings(null);
     editActionsRef.current?.closeAllEditModals();
     setMobileCartOpen(false);
     setInitialLoading(false);
@@ -2144,7 +2145,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       paidOrdersOpen ||
       receiptModal ||
       pendingSwitchConfirm ||
-      logoutWarningPending ||
+      logoutWarnings ||
       editActions.hasAnyEditModalOpen,
   );
 
@@ -2369,7 +2370,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     requestContextSwitch({ kind: 'order', orderId: targetOrderId }, 'đơn đích sau khi gộp');
   };
 
-  // BUG-026 & BUG-029: block logout when uncertain submission exists, use shared logout helper
+  // BUG-026, BUG-029 & BUG-059: block logout when uncertain POS or shift command exists, use shared logout helper
   const executeLogoutNow = async () => {
     if (loggingOut || submitting) return;
     setLogoutError(null);
@@ -2379,19 +2380,18 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (!result.ok) {
       setLogoutError(result.message);
       setLoggingOut(false);
-      setLogoutWarningPending(null);
+      setLogoutWarnings(null);
       return;
     }
-    setLogoutWarningPending(null);
+    setLogoutWarnings(null);
     router.replace('/login');
   };
 
   const handleLogoutClick = () => {
     if (loggingOut || submitting) return;
-    const currentUncertain =
-      pendingSubmission ?? getUncertainPosDraftForUser(currentUser.id)?.pendingSubmission ?? null;
-    if (shouldWarnBeforeLogout(currentUncertain) && currentUncertain) {
-      setLogoutWarningPending(currentUncertain);
+    const warnings = getLogoutPendingWarningsForUser(currentUser.id, pendingSubmission);
+    if (warnings && (shouldWarnBeforeLogout(warnings.posPending) || warnings.shiftPending !== null)) {
+      setLogoutWarnings(warnings);
       return;
     }
     void executeLogoutNow();
@@ -2529,15 +2529,27 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               {currentUser.fullName} · {ROLE_LABELS[currentUser.role]}
             </span>
             {shiftState.shift ? (
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+              <Link
+                href="/shift"
+                className="inline-flex items-center min-h-[44px] sm:min-h-[32px] rounded-full px-3 py-0.5 text-[11px] font-bold whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--color-status-success-subtle)',
                   color: 'var(--color-status-success-text)',
                 }}
               >
                 Ca đang mở
-              </span>
+              </Link>
+            ) : shiftState.pendingExplanation ? (
+              <Link
+                href="/shift"
+                className="inline-flex items-center min-h-[44px] rounded-full px-3 py-1 text-[12px] font-bold whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--color-status-warning-subtle)',
+                  color: 'var(--color-status-warning-text)',
+                }}
+              >
+                Chờ giải trình · Xử lý
+              </Link>
             ) : (
               <button
                 type="button"
@@ -2569,6 +2581,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             >
               Sơ đồ bàn
             </Link>
+            <Link
+              href="/shift"
+              className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+              style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+            >
+              Ca làm việc
+            </Link>
             {isAdmin && (
               <>
                 <Link
@@ -2577,6 +2596,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   style={{ borderColor: 'rgba(255,253,249,0.35)' }}
                 >
                   Quản trị
+                </Link>
+                <Link
+                  href="/admin/reports"
+                  className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+                  style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+                >
+                  Báo cáo
                 </Link>
                 <Link
                   href="/kds"
@@ -2626,7 +2652,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             </div>
           )}
 
-          {/* Shift Guard Banner (DEC-029 — opens modal in POS, NO link to /shift) */}
+          {/* Shift Guard Banner: routes to /shift for pending explanation; keeps modal open-shift for DEC-029 */}
           {!initialLoading && !shiftState.shift && (
             <div
               role="alert"
@@ -2643,7 +2669,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                     <div className="font-bold">
                       Ca trước chênh lệch{' '}
                       <span className="tabular-nums">
-                        {formatSignedVnd(shiftState.pendingExplanation.variance)}
+                        {describeShiftVariance(shiftState.pendingExplanation.variance).fullText}
                       </span>{' '}
                       chưa giải trình — chưa thể mở ca mới để bán hàng.
                     </div>
@@ -2653,21 +2679,48 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   </>
                 ) : (
                   <div className="font-bold">
-                    Chưa mở ca làm việc — hãy mở ca ngay tại POS trước khi tạo đơn hoặc thu tiền.
+                    Chưa mở ca làm việc — hãy mở ca ngay tại POS hoặc màn hình Ca trước khi tạo đơn
+                    hoặc thu tiền.
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setOpenShiftModalOpen(true)}
-                className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer shrink-0"
-                style={{
-                  backgroundColor: 'var(--color-brand-primary)',
-                  color: 'var(--color-brand-primary-fg)',
-                }}
-              >
-                Mở ca ngay
-              </button>
+              {shiftState.pendingExplanation ? (
+                <Link
+                  href="/shift"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold shrink-0"
+                  style={{
+                    backgroundColor: 'var(--color-brand-primary)',
+                    color: 'var(--color-brand-primary-fg)',
+                  }}
+                >
+                  Giải trình ngay
+                </Link>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setOpenShiftModalOpen(true)}
+                    className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-brand-primary)',
+                      color: 'var(--color-brand-primary-fg)',
+                    }}
+                  >
+                    Mở ca ngay
+                  </button>
+                  <Link
+                    href="/shift"
+                    className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl border text-[13px] font-bold"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-status-warning)',
+                      color: 'var(--color-status-warning-text)',
+                    }}
+                  >
+                    Màn hình ca
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 
@@ -3297,6 +3350,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         {/* Open Shift Modal (DEC-029) */}
         {openShiftModalOpen && (
           <OpenShiftModal
+            userId={currentUser.id}
             pendingExplanation={shiftState.pendingExplanation}
             onClose={() => setOpenShiftModalOpen(false)}
             onOpened={(nextShift) => {
@@ -3453,15 +3507,21 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           />
         )}
 
-        {/* BUG-026: Logout Warning Modal when uncertain submission exists */}
-        {logoutWarningPending && (
+        {/* BUG-026 & BUG-059: Logout Warning Modal when uncertain POS or shift command exists */}
+        {logoutWarnings && (
           <LogoutWarningModal
-            pendingSubmission={logoutWarningPending}
+            pendingSubmission={logoutWarnings.posPending}
+            pendingShiftCommand={logoutWarnings.shiftPending}
             isOnPos={true}
+            isOnShift={false}
             loggingOut={loggingOut}
-            onReturnToPos={() => setLogoutWarningPending(null)}
+            onReturnToPos={() => setLogoutWarnings(null)}
+            onReturnToShift={() => {
+              setLogoutWarnings(null);
+              router.push('/shift');
+            }}
             onConfirmForceLogout={() => void executeLogoutNow()}
-            onClose={() => setLogoutWarningPending(null)}
+            onClose={() => setLogoutWarnings(null)}
           />
         )}
       </div>

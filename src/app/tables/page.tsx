@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getUncertainPosDraftForUser,
+  getLogoutPendingWarningsForUser,
   performSharedLogout,
+  type LogoutPendingWarnings,
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { useEventStream, type ServerEventName } from '@/components/events/use-event-stream';
-import type { PendingSubmission } from '@/modules/orders/pos-utils';
 import {
   countFloorStats,
   FLOOR_FETCH_TIMEOUT_MS,
@@ -25,6 +25,8 @@ import {
 } from '@/components/floor/floor-utils';
 import { ROLE_LABELS, type UserPublicDto, type UserRoleType } from '@/modules/auth/schemas';
 import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
+import type { CurrentShiftDto } from '@/modules/shifts/schemas';
+import { describeShiftVariance } from '@/modules/shifts/shift-client-rules';
 
 const FLOOR_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'CASHIER'];
 const POLL_INTERVAL_MS = 2000;
@@ -53,6 +55,11 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const isAdmin = currentUser.role === 'OWNER' || currentUser.role === 'MANAGER';
 
   const [floor, setFloor] = useState<FloorDto>({ areas: [] });
+  const [shiftState, setShiftState] = useState<CurrentShiftDto>({
+    shift: null,
+    pendingExplanation: null,
+  });
+  const [shiftLoaded, setShiftLoaded] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [hasSucceededOnce, setHasSucceededOnce] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -66,10 +73,14 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
+  const [logoutWarnings, setLogoutWarnings] = useState<LogoutPendingWarnings | null>(null);
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
+  const shiftSeqRef = useRef(0);
+  const shiftAbortRef = useRef<AbortController | null>(null);
+  const shiftBusyRef = useRef(false);
+  const shiftSseFollowUpPendingRef = useRef(false);
   const verifyAbortRef = useRef<AbortController | null>(null);
   const pollIntervalRef = useRef<number | null>(null);
   const pollingBusyRef = useRef(false);
@@ -79,19 +90,28 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const notifySseHealthyRef = useRef<() => void>(() => {});
   const closeSseRef = useRef<() => void>(() => {});
   const runFollowUpPollRef = useRef<() => void>(() => {});
+  const runShiftFollowUpPollRef = useRef<() => void>(() => {});
 
   const clearSensitiveAndStop = useCallback(() => {
     accessRevokedRef.current = true;
     closeSseRef.current();
     loadSeqRef.current += 1;
     loadAbortRef.current?.abort();
+    loadAbortRef.current = null;
     pollingBusyRef.current = false;
     sseFollowUpPendingRef.current = false;
+    shiftSeqRef.current += 1;
+    shiftAbortRef.current?.abort();
+    shiftAbortRef.current = null;
+    shiftBusyRef.current = false;
+    shiftSseFollowUpPendingRef.current = false;
     if (pollIntervalRef.current !== null) {
       window.clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
     }
     setFloor({ areas: [] });
+    setShiftState({ shift: null, pendingExplanation: null });
+    setShiftLoaded(false);
     setHasSucceededOnce(false);
     setInitialLoading(false);
     setRefreshing(false);
@@ -135,6 +155,69 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     void verifyAccessAfterForbidden();
   }, [clearSensitiveAndStop, verifyAccessAfterForbidden]);
 
+  // BUG-058: Decoupled shift banner fetch — slow/failing shift API NEVER blocks, delays,
+  // or triggers disconnect state on the floor map; keeps 401/403, stale-response guard,
+  // and single-flight busy guard so hung requests never pile up.
+  const fetchShiftStatus = useCallback(
+    async (mode: 'initial' | 'manual' | 'poll') => {
+      if (accessRevokedRef.current) return;
+      if (mode === 'poll' && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      if (mode === 'poll' && shiftBusyRef.current) return;
+      if (mode === 'poll' && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
+
+      const seq = ++shiftSeqRef.current;
+      if (mode !== 'poll') {
+        shiftAbortRef.current?.abort();
+      }
+      const controller = new AbortController();
+      shiftAbortRef.current = controller;
+      shiftBusyRef.current = true;
+
+      try {
+        const shiftRes = await fetchFloorJsonWithTimeout<CurrentShiftDto & FloorApiErrorBody>(
+          '/api/v1/shifts/current',
+          {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: controller.signal,
+          },
+          FLOOR_FETCH_TIMEOUT_MS,
+        );
+        if (!mountedRef.current || accessRevokedRef.current || seq !== shiftSeqRef.current) return;
+        if (shiftRes.status === 401) {
+          handleUnauthorized();
+          return;
+        }
+        if (shiftRes.status === 403) {
+          handleForbidden();
+          return;
+        }
+        if (shiftRes.ok && shiftRes.data && 'shift' in shiftRes.data) {
+          setShiftState({
+            shift: shiftRes.data.shift ?? null,
+            pendingExplanation: shiftRes.data.pendingExplanation ?? null,
+          });
+          setShiftLoaded(true);
+        }
+      } catch {
+        // Shift status errors/timeouts never mark the floor map disconnected.
+      } finally {
+        if (mountedRef.current && seq === shiftSeqRef.current) {
+          shiftBusyRef.current = false;
+          if (shiftSseFollowUpPendingRef.current && !accessRevokedRef.current) {
+            shiftSseFollowUpPendingRef.current = false;
+            runShiftFollowUpPollRef.current();
+          }
+        }
+      }
+    },
+    [handleForbidden, handleUnauthorized],
+  );
+
   const fetchFloor = useCallback(
     async (mode: 'initial' | 'manual' | 'poll') => {
       if (accessRevokedRef.current) return;
@@ -167,15 +250,15 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           FLOOR_FETCH_TIMEOUT_MS,
         );
         if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) return;
+        if (res.status === 401) {
+          handleUnauthorized();
+          return;
+        }
+        if (res.status === 403) {
+          handleForbidden();
+          return;
+        }
         if (!res.ok) {
-          if (res.status === 401) {
-            handleUnauthorized();
-            return;
-          }
-          if (res.status === 403) {
-            handleForbidden();
-            return;
-          }
           setNetworkError(
             mapFloorError(res.status, res.data, 'Không tải được sơ đồ bàn.').message,
           );
@@ -217,19 +300,43 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     [handleForbidden, handleUnauthorized],
   );
 
-  const handleSseEvent = useCallback(async () => {
-    if (accessRevokedRef.current) return;
-    if (pollingBusyRef.current) {
-      sseFollowUpPendingRef.current = true;
-      return;
-    }
-    await fetchFloor('poll');
-  }, [fetchFloor]);
+  const refreshAll = useCallback(
+    (mode: 'initial' | 'manual' | 'poll') => {
+      void fetchFloor(mode);
+      void fetchShiftStatus(mode);
+    },
+    [fetchFloor, fetchShiftStatus],
+  );
+
+  const handleSseEvent = useCallback(
+    async (events: readonly ServerEventName[]) => {
+      if (accessRevokedRef.current) return;
+      const needsFloor = events.includes('floor.changed') || events.includes('order.changed');
+      const needsShift = events.includes('shift.changed');
+
+      if (needsShift) {
+        if (shiftBusyRef.current) {
+          shiftSseFollowUpPendingRef.current = true;
+        } else {
+          void fetchShiftStatus('poll');
+        }
+      }
+
+      if (needsFloor) {
+        if (pollingBusyRef.current) {
+          sseFollowUpPendingRef.current = true;
+        } else {
+          await fetchFloor('poll');
+        }
+      }
+    },
+    [fetchFloor, fetchShiftStatus],
+  );
 
   const handleVisibilityRestore = useCallback(() => {
     if (accessRevokedRef.current) return;
-    void fetchFloor('poll');
-  }, [fetchFloor]);
+    refreshAll('poll');
+  }, [refreshAll]);
 
   const sse = useEventStream({
     enabled: accessState.kind === 'ok' && !loggingOut,
@@ -242,16 +349,17 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     notifySseHealthyRef.current = sse.notifyApiHealthy;
     closeSseRef.current = sse.closeNow;
     runFollowUpPollRef.current = () => void fetchFloor('poll');
-  }, [fetchFloor, sse.closeNow, sse.notifyApiHealthy]);
+    runShiftFollowUpPollRef.current = () => void fetchShiftStatus('poll');
+  }, [fetchFloor, fetchShiftStatus, sse.closeNow, sse.notifyApiHealthy]);
 
   useEffect(() => {
     mountedRef.current = true;
     const start = window.setTimeout(() => {
-      void fetchFloor('initial');
+      refreshAll('initial');
     }, 0);
     // Per HOP-DONG-API §6.3.10: poll every 2 seconds for floor map (SSE API-43 joins in T-030).
     pollIntervalRef.current = window.setInterval(() => {
-      void fetchFloor('poll');
+      refreshAll('poll');
     }, POLL_INTERVAL_MS);
 
     const onOffline = () => {
@@ -260,7 +368,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     };
     const onOnline = () => {
       if (accessRevokedRef.current) return;
-      void fetchFloor('manual');
+      refreshAll('manual');
     };
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
@@ -275,9 +383,10 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
       loadAbortRef.current?.abort();
+      shiftAbortRef.current?.abort();
       verifyAbortRef.current?.abort();
     };
-  }, [fetchFloor]);
+  }, [refreshAll]);
 
   const executeLogoutNow = async () => {
     setLogoutError(null);
@@ -287,18 +396,18 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     if (!result.ok) {
       setLogoutError(result.message);
       setLoggingOut(false);
-      setLogoutWarningPending(null);
+      setLogoutWarnings(null);
       return;
     }
-    setLogoutWarningPending(null);
+    setLogoutWarnings(null);
     router.replace('/login');
   };
 
   const handleLogout = () => {
     if (loggingOut) return;
-    const uncertain = getUncertainPosDraftForUser(currentUser.id)?.pendingSubmission ?? null;
-    if (uncertain) {
-      setLogoutWarningPending(uncertain);
+    const warnings = getLogoutPendingWarningsForUser(currentUser.id);
+    if (warnings) {
+      setLogoutWarnings(warnings);
       return;
     }
     void executeLogoutNow();
@@ -418,6 +527,13 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           >
             Quầy POS
           </Link>
+          <Link
+            href="/shift"
+            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+          >
+            Ca làm việc
+          </Link>
           {isAdmin && (
             <>
               <Link
@@ -433,6 +549,13 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                 style={{ borderColor: 'rgba(255,253,249,0.35)' }}
               >
                 Quản trị
+              </Link>
+              <Link
+                href="/admin/reports"
+                className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+                style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+              >
+                Báo cáo
               </Link>
               <Link
                 href="/kds"
@@ -488,6 +611,49 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                 Đóng
               </button>
             </div>
+          </div>
+        )}
+
+        {shiftLoaded && !shiftState.shift && (
+          <div
+            role="alert"
+            className="rounded-xl border px-4 py-3 text-[13px] flex flex-wrap items-center justify-between gap-3"
+            style={{
+              backgroundColor: 'var(--color-status-warning-subtle)',
+              borderColor: 'var(--color-status-warning)',
+              color: 'var(--color-status-warning-text)',
+            }}
+          >
+            <div className="space-y-0.5 min-w-0">
+              {shiftState.pendingExplanation ? (
+                <>
+                  <div className="font-bold">
+                    Ca trước chênh lệch{' '}
+                    <span className="tabular-nums">
+                      {describeShiftVariance(shiftState.pendingExplanation.variance).fullText}
+                    </span>{' '}
+                    chưa giải trình — chưa thể mở ca và bán hàng.
+                  </div>
+                  <div className="text-[12px]">
+                    Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ (BR-15) trước khi mở ca mới.
+                  </div>
+                </>
+              ) : (
+                <div className="font-bold">
+                  Chưa mở ca làm việc — hãy mở ca trước khi tạo đơn hoặc thu tiền.
+                </div>
+              )}
+            </div>
+            <Link
+              href="/shift"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold shrink-0"
+              style={{
+                backgroundColor: 'var(--color-brand-primary)',
+                color: 'var(--color-brand-primary-fg)',
+              }}
+            >
+              {shiftState.pendingExplanation ? 'Giải trình ngay' : 'Mở ca ngay'}
+            </Link>
           </div>
         )}
 
@@ -562,7 +728,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
             <button
               type="button"
               disabled={refreshing}
-              onClick={() => void fetchFloor('manual')}
+              onClick={() => refreshAll('manual')}
               className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--color-surface-card)',
@@ -588,7 +754,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
             <button
               type="button"
               disabled={refreshing}
-              onClick={() => void fetchFloor('manual')}
+              onClick={() => refreshAll('manual')}
               className="min-h-[44px] px-4 rounded-xl border text-[13px] font-bold cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--color-surface-card)',
@@ -793,17 +959,23 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           </div>
         )}
       </main>
-      {logoutWarningPending && (
+      {logoutWarnings && (
         <LogoutWarningModal
-          pendingSubmission={logoutWarningPending}
+          pendingSubmission={logoutWarnings.posPending}
+          pendingShiftCommand={logoutWarnings.shiftPending}
           isOnPos={false}
+          isOnShift={false}
           loggingOut={loggingOut}
           onReturnToPos={() => {
-            setLogoutWarningPending(null);
+            setLogoutWarnings(null);
             router.push('/pos');
           }}
+          onReturnToShift={() => {
+            setLogoutWarnings(null);
+            router.push('/shift');
+          }}
           onConfirmForceLogout={() => void executeLogoutNow()}
-          onClose={() => setLogoutWarningPending(null)}
+          onClose={() => setLogoutWarnings(null)}
         />
       )}
     </div>

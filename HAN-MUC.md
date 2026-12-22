@@ -1,10 +1,10 @@
 # Hạn mức đội Cafe POS
 
-Cập nhật ngày 23/12/2026 trước T-041. Các cột dưới đây ghi phần đã dùng.
+Cập nhật ngày 23/12/2026 trước vòng sửa T-041. Các cột dưới đây ghi phần đã dùng.
 
 | AI | 5 giờ | Tuần | Nguồn và việc tiếp theo |
 |---|---|---|---|
-| Antigravity | 2% | 42% | `agy -p /usage`, trong Git Bash phải đặt MSYS_NO_PATHCONV=1. Đang làm T-041. |
+| Antigravity | 4% | 43% | `agy -p /usage`, trong Git Bash phải đặt MSYS_NO_PATHCONV=1. Đang làm T-041. |
 | Claude | Chưa rõ | Chưa rõ | Trưởng nhóm, làm chính backend và test từ DEC-037. Phiên không hiển thị mức sử dụng. |
 | Codex | Chưa rõ | Chưa rõ | Nghỉ theo DEC-037, chỉ gọi khi cần review độc lập. Đã review xong T-040. |
 
