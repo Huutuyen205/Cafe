@@ -33,6 +33,11 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-027 | 2026-12-22 | Trả trước tại bàn đang có đơn mở | Cho phép / yêu cầu bàn trống | Yêu cầu bàn trống lúc tạo. Khách cùng bàn muốn trả riêng thì gọi thêm vào đơn hoặc chọn mang đi | Tránh nhầm hai đơn trên một bàn ở V1 | Codex đề xuất, Claude đồng ý (Assumption) |
 | DEC-028 | 2026-12-22 | Vẽ mã VietQR | Thêm thư viện qrcode / tự viết bộ mã hóa nhỏ | Tự viết, có kiểm thử đọc ngược độc lập. Thay phần qrcode ở DEC-004 | Hoàng chưa duyệt thêm thư viện | Claude (Assumption) |
 | DEC-029 | 2026-12-22 | POS cần mở ca nhưng trang /shift thuộc T-041 | Chờ T-041 / hộp thoại mở ca tại POS | T-021 làm hộp thoại mở ca bằng API-51 ngay tại POS. T-041 làm trang /shift đầy đủ và dùng lại thành phần này | Không tạo liên kết hỏng, bán hàng được ngay | Claude (Assumption) |
+| DEC-030 | 2026-12-22 | Khóa gửi sau khi máy chủ từ chối rõ ràng | Giữ khóa cũ / tạo khóa mới | Được tạo khóa mới, vì lỗi 4xx nghiệp vụ không ghi dữ liệu và không lưu khóa. Riêng 401, 403, 5xx, hết giờ và mất mạng phải giữ khóa cũ nếu lần trước chưa rõ kết quả | Chống trùng mà không khóa nhầm giỏ | Claude (Assumption) |
+| DEC-031 | 2026-12-22 | In hóa đơn sau khi thu | Tự gọi in / mở xem trước | Mở xem trước, đặt sẵn tiêu điểm ở nút In để nhấn Enter là in. Rà lại khi thử máy in thật | Thấy ngay tiền thối, không bị hộp thoại in chặn khi khách không cần hóa đơn | Antigravity đề xuất, Claude đồng ý (Assumption) |
+| DEC-032 | 2026-12-22 | Tên thu ngân trên hóa đơn | Người lập / người thu | In người thu, đơn chưa có thì in người lập | Đúng người chịu trách nhiệm khoản tiền | Claude (Assumption) |
+| DEC-033 | 2026-12-22 | Chủ quán, quản lý tự thao tác giảm giá hoặc hủy | Vẫn nhập PIN / tự duyệt theo vai | Tự duyệt trong mức quyền của mình, không nhập PIN, vẫn ghi tên là người duyệt. Quản lý giảm trên 20% cần PIN chủ quán | Khớp ma trận quyền ở YEU-CAU-V1 | Claude (Assumption) |
+| DEC-034 | 2026-12-22 | Hủy món đang pha hoặc đã pha xong | Chặn / cho hủy có duyệt | Cho hủy khi đơn chưa thu, đủ lý do và người duyệt | INV-4 áp dụng cho mọi món đã gửi, không loại trừ trạng thái pha | Claude (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

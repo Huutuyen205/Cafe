@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import {
+  getUncertainPosDraftForUser,
+  performSharedLogout,
+} from '@/components/auth/logout-utils';
+import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { ROLE_LABELS, type UserPublicDto } from '@/modules/auth/schemas';
+import type { PendingSubmission } from '@/modules/orders/pos-utils';
 
 const ADMIN_TABS = [
   { href: '/admin/menu', label: 'Thực đơn' },
@@ -22,29 +28,30 @@ export function AdminShell({
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
 
-  const handleLogout = async () => {
+  const executeLogoutNow = async () => {
     setLogoutError(null);
     setLoggingOut(true);
-    try {
-      const res = await fetch('/api/v1/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        setLogoutError(
-          'Đăng xuất thất bại — phiên đăng nhập có thể vẫn còn hiệu lực. Vui lòng thử lại.',
-        );
-        setLoggingOut(false);
-        return;
-      }
-      router.replace('/login');
-    } catch {
-      setLogoutError(
-        'Không thể kết nối máy chủ để đăng xuất — phiên đăng nhập có thể vẫn còn hiệu lực. Vui lòng thử lại.',
-      );
+    const result = await performSharedLogout();
+    if (!result.ok) {
+      setLogoutError(result.message);
       setLoggingOut(false);
+      setLogoutWarningPending(null);
+      return;
     }
+    setLogoutWarningPending(null);
+    router.replace('/login');
+  };
+
+  const handleLogout = () => {
+    if (loggingOut) return;
+    const uncertain = getUncertainPosDraftForUser(currentUser.id)?.pendingSubmission ?? null;
+    if (uncertain) {
+      setLogoutWarningPending(uncertain);
+      return;
+    }
+    void executeLogoutNow();
   };
 
   return (
@@ -94,7 +101,7 @@ export function AdminShell({
           <button
             type="button"
             disabled={loggingOut}
-            onClick={() => void handleLogout()}
+            onClick={handleLogout}
             className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-60"
             style={{ borderColor: 'rgba(255,253,249,0.35)' }}
           >
@@ -157,7 +164,7 @@ export function AdminShell({
               <button
                 type="button"
                 disabled={loggingOut}
-                onClick={() => void handleLogout()}
+                onClick={handleLogout}
                 className="min-h-[44px] px-3.5 rounded-xl border text-[13px] font-bold cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--color-surface-card)',
@@ -178,6 +185,19 @@ export function AdminShell({
         )}
         {children}
       </main>
+      {logoutWarningPending && (
+        <LogoutWarningModal
+          pendingSubmission={logoutWarningPending}
+          isOnPos={false}
+          loggingOut={loggingOut}
+          onReturnToPos={() => {
+            setLogoutWarningPending(null);
+            router.push('/pos');
+          }}
+          onConfirmForceLogout={() => void executeLogoutNow()}
+          onClose={() => setLogoutWarningPending(null)}
+        />
+      )}
     </div>
   );
 }

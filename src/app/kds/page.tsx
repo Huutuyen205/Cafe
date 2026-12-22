@@ -2,17 +2,46 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import {
+  getUncertainPosDraftForUser,
+  performSharedLogout,
+} from '@/components/auth/logout-utils';
+import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { ROLE_LABELS, type UserRoleType } from '@/modules/auth/schemas';
+import type { PendingSubmission } from '@/modules/orders/pos-utils';
 
 const KDS_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'BARISTA'];
 
 export default function KdsPage() {
   const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [logoutWarningPending, setLogoutWarningPending] = useState<PendingSubmission | null>(null);
 
-  const handleLogout = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+  const executeLogoutNow = async () => {
+    setLogoutError(null);
+    setLoggingOut(true);
+    const result = await performSharedLogout();
+    if (!result.ok) {
+      setLogoutError(result.message);
+      setLoggingOut(false);
+      setLogoutWarningPending(null);
+      return;
+    }
+    setLogoutWarningPending(null);
     router.replace('/login');
+  };
+
+  const handleLogout = (userId: string) => {
+    if (loggingOut) return;
+    const uncertain = getUncertainPosDraftForUser(userId)?.pendingSubmission ?? null;
+    if (uncertain) {
+      setLogoutWarningPending(uncertain);
+      return;
+    }
+    void executeLogoutNow();
   };
 
   return (
@@ -68,16 +97,42 @@ export default function KdsPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => void handleLogout()}
-                  className="min-h-[40px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+                  disabled={loggingOut}
+                  onClick={() => handleLogout(user.id)}
+                  className="min-h-[40px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-60"
                   style={{ borderColor: 'var(--color-kds-border-subtle)' }}
                 >
-                  Đăng xuất
+                  {loggingOut ? 'Đang thoát...' : 'Đăng xuất'}
                 </button>
               </div>
             </header>
 
-            <main className="flex-1 flex items-center justify-center p-6">
+            <main className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
+              {logoutError && (
+                <div
+                  role="alert"
+                  className="w-full max-w-lg rounded-xl border px-4 py-3 text-[13px] font-semibold flex flex-wrap items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--color-status-danger-subtle)',
+                    borderColor: 'var(--color-status-danger)',
+                    color: 'var(--color-status-danger-text)',
+                  }}
+                >
+                  <span>{logoutError}</span>
+                  <button
+                    type="button"
+                    disabled={loggingOut}
+                    onClick={() => handleLogout(user.id)}
+                    className="min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-status-danger)',
+                    }}
+                  >
+                    Thử đăng xuất lại
+                  </button>
+                </div>
+              )}
               <section
                 className="w-full max-w-lg rounded-2xl border p-8 text-center space-y-2"
                 style={{
@@ -91,6 +146,19 @@ export default function KdsPage() {
                 </p>
               </section>
             </main>
+            {logoutWarningPending && (
+              <LogoutWarningModal
+                pendingSubmission={logoutWarningPending}
+                isOnPos={false}
+                loggingOut={loggingOut}
+                onReturnToPos={() => {
+                  setLogoutWarningPending(null);
+                  router.push('/pos');
+                }}
+                onConfirmForceLogout={() => void executeLogoutNow()}
+                onClose={() => setLogoutWarningPending(null)}
+              />
+            )}
           </div>
         );
       }}

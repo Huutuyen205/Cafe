@@ -359,7 +359,7 @@ Mọi màn hình đều ưu tiên hiển thị `error.message` tiếng Việt t�
      - Mã đơn: `ORD-YYYYMMDD-NNNN` (font mono, đậm)
      - Phục vụ: `Mang đi` hoặc `Bàn B03` (và `Tại bàn - Trả trước` nếu `DINE_IN + PAY_FIRST`)
      - Thời gian: `dd/MM/yyyy HH:mm` (giờ Việt Nam, lấy `paidAt`, fallback `submittedAt`)
-     - Thu ngân: `createdByName`
+     - Thu ngân: `paidByName`, nếu trống thì `createdByName` (DEC-032)
   4. **Danh sách món** (chỉ in các dòng `status !== 'VOIDED'`):
      - Dòng 1: `Tên món (Size)` — căn trái, in đậm.
      - Dòng phụ (nếu có): `+ Topping A (+10.000), + Topping B` và `Ghi chú: ...` (`11px`).
