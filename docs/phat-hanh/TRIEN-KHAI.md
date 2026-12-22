@@ -119,6 +119,7 @@ Trong lúc chờ, ghi đơn ra giấy rồi nhập lại sau.
 
 - Test tự động `tests/integration/backup.test.ts`: khôi phục vào database trống, so từng bảng, tiền theo ca, khóa bảo vệ, ràng buộc và cờ bảo mật theo dòng. Từ chối đích có dữ liệu, năm kiểu tệp hỏng, tài khoản không đọc được hết dữ liệu, và đích trùng database của quán.
 - Một năm dữ liệu giả, 109.500 đơn, trên máy: sao lưu 5 đến 9 giây, tệp 8 MB, tạo bảng, khôi phục và đối chiếu 20 đến 25 giây.
+- Bản build chạy trên máy với database mới, ngày 23/12/2026: tạo bảng, tạo Chủ quán, đăng nhập, tạo món, mở ca, bán mang đi và thu 25.000 đ, mở năm màn hình chính đều đạt. Chưa đăng nhập thì bị từ chối.
 
 ## Chưa thử
 

@@ -114,3 +114,11 @@ Codex chạy lại 15/15 bài, đề nghị đóng BUG-079, chỉ ra báo cáo m
 ## T-061 ngày 23/12/2026
 
 Codex review ba lần, tìm ra BUG-080 đến 084 trước khi commit, trong đó dọn dữ liệu gây ghi trùng tiền và sao lưu thiếu đơn. Claude sửa và thêm test, Codex duyệt, phiếu docs/ban-giao/T-061-review-codex.md. Sau lần duyệt, Claude chỉ thêm thời hạn kết nối 10 giây theo góp ý. `npx vitest run --config vitest.integration.ts backup` 4/4, lint và kiểm kiểu đạt. Còn chạy đủ bộ kiểm tra và chạy thử bản build khi Antigravity tắt ứng dụng thử.
+
+## T-062 ngày 23/12/2026
+
+Antigravity viết docs/phat-hanh/HUONG-DAN-SU-DUNG.md kèm 15 ảnh. Claude đối chiếu với mã nguồn, sửa ba câu về khóa PIN và đăng nhập, ba tên nút sai (Thêm vào đơn, Xác nhận hủy cả đơn, Mở lại). Đã xem 4 trong 15 ảnh, không lộ mật khẩu hay PIN, 11 ảnh còn lại do Antigravity tự kiểm.
+
+Claude chạy thử bản build bằng `node --import tsx .local-db/dien-tap.ts` với database mới: đạt từ tạo Chủ quán đến bán và thu tiền. Lần chạy trước báo 400 ở bước tạo món do script gửi thừa trường, không phải lỗi ứng dụng. Từ lần `node .local-db/check-nhanh.mjs` gần nhất (mã 0, đơn vị 130/130, tích hợp 110/110, build 40/40) chỉ có tài liệu thay đổi.
+
+Hết việc trong TASKS.md. Dừng ở G5, chờ Hoàng chốt G4 rồi G5. Chưa push, chưa deploy.
