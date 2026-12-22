@@ -25,6 +25,8 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-019 | 2026-12-22 | Mở lại kích cỡ | Tạo mới / giữ id | Gửi lại id và trạng thái ACTIVE khi mở lại. Nếu sửa danh sách, gửi đủ cả cỡ ngừng dùng với INACTIVE | Khớp DEC-016 và giữ lịch sử | Codex (Assumption) |
 | DEC-020 | 2026-12-22 | BR-20 ghi 5 phút còn BR-14 cũ ghi 15 phút | 5 / 15 phút | Tạm giữ 5 phút như BR-20 hiện hành cho mật khẩu, tách khỏi khóa PIN | PRD chỉ nói rõ thời gian khóa PIN, không suy diễn là đã duyệt cho mật khẩu | Codex (Assumption) |
 | DEC-021 | 2026-12-22 | BUG-015 sửa giá hoặc kích cỡ từ dữ liệu cũ | Mốc giờ / mã phiên bản theo nội dung | Dùng priceVersion từ giá gốc và đủ các cỡ. Chỉ yêu cầu khi PATCH giá gốc hoặc danh sách cỡ | Không phụ thuộc độ chính xác của đồng hồ và không xung đột khi chỉ báo hết hàng | Codex (Assumption) |
+| DEC-022 | 2026-12-22 | Số món trên sơ đồ | Đếm dòng / cộng số lượng | Cộng quantity của các dòng chưa hủy, doneCount chỉ cộng dòng DONE | Khớp cách đọc số món đã pha trên thẻ bàn | Codex (Assumption) |
+| DEC-023 | 2026-12-22 | Tạm ngưng khu vực | Tắt từng bàn / giữ cấu hình bàn | Ẩn cả khu khỏi sơ đồ bán, giữ cờ riêng của từng bàn. Từ chối nhận khách nếu khu hoặc bàn tắt | Mở lại khu không làm thay đổi các bàn vốn đã tắt | Codex (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

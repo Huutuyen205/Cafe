@@ -51,7 +51,7 @@ Theo DEC-021, mỗi món trong GET /catalog?includeArchived=1 và phản hồi t
 | API-13 | `PATCH /catalog/items/:id/availability`, `PATCH /catalog/modifiers/:id/availability` | O M B | `{ available }`. Món `ARCHIVED` thì 409. Phát `catalog.changed` |
 | API-14 | `GET /floor` | O M C | `{ areas: [{ id, name, sortOrder, active, tables: [{ id, name, sortOrder, active, status, order: { id, code, total, submittedAt, itemCount, doneCount } \| null }] }] }` |
 | API-15 | `POST /areas`, `PATCH /areas/:id` | O M | `name, sortOrder?, active?`. Tắt khu có bàn đang có khách: 409 `TABLE_OCCUPIED` |
-| API-16 | `POST /tables`, `PATCH /tables/:id` | O M | `name, areaId, sortOrder?, active?`. 409 `TABLE_OCCUPIED`, `NAME_TAKEN` |
+| API-16 | `POST /tables`, `PATCH /tables/:id` | O M | `name, areaId, sortOrder?, active?`. 409 `TABLE_OCCUPIED` khi ngưng hoặc đổi khu cho bàn có khách, `NAME_TAKEN` nếu trùng trong khu, `TABLE_CHANGED` nếu bàn vừa đổi khu trong lúc chờ khóa |
 
 ### Đơn hàng
 
@@ -126,7 +126,7 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 | `GET /users` | MANAGER chỉ thấy CASHIER và BARISTA |
 | API-11, 12, 15, 16 | 409 `NAME_TAKEN` khi trùng tên (tên món được trùng, mã món thì không) |
 | API-13 | 409 `ITEM_ARCHIVED` |
-| API-14 | `?includeInactive=1` chỉ O, M; mặc định chỉ trả khu và bàn đang dùng |
+| API-14 | `?includeInactive=1` chỉ O, M; mặc định chỉ trả khu và bàn đang dùng. EMPTY khi order là null, OCCUPIED khi có đơn SUBMITTED trả sau. Đếm số lượng theo DEC-022 |
 | API-21, 24, 25, 26 | Nhóm lỗi duyệt: 403 `APPROVAL_REQUIRED`, `APPROVER_ROLE_INSUFFICIENT`, `APPROVER_LOCKED_OR_NO_PIN`; 401 `PIN_INVALID`; 429 `PIN_LOCKED` |
 | API-21 | 409 `ORDER_CODE_INVALID` |
 | API-23 đến 30 | Dùng chung khi phù hợp: 409 `SHIFT_REQUIRED`, `ORDER_NOT_OPEN`, `ORDER_VERSION_CONFLICT`, `TABLE_OCCUPIED`, `TABLE_INACTIVE`, `ITEM_UNAVAILABLE`, `ITEM_ALREADY_VOIDED` |

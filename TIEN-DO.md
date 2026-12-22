@@ -12,3 +12,5 @@
 T-012 vòng 1 ngày 22/12/2026. Antigravity thử giao diện 390px và 1280px. Codex chạy `npm run check` qua 8 kiểm thử đơn vị, 21 tích hợp và build 19/19 trang. Sau sửa, Codex kiểm tra lại và đóng BUG-012 đến BUG-014. Lượt npm run check cuối qua 29/29 kiểm thử, build 19/19 trang. Tiếp theo T-013.
 
 Claude đã review tại d0aee6f, đồng ý đóng BUG-001 đến BUG-008 và xác nhận phần quyền T-010 đến T-012. Mở lại phần giá T-011 và T-012 vì BUG-015. Đã ghi BUG-016 đến BUG-018 và đối chiếu giả định tại DECISIONS.md. Claude đã kiểm tra lại và đồng ý đóng BUG-015. npm run check qua 31/31 kiểm thử và build 19/19 trang.
+
+BUG-015 đã commit cục bộ tại 4e9d582. T-013 đã có API-14 đến API-16. npm run check qua 36/36 kiểm thử và build 22/22 trang. Claude đã duyệt T-013. T-014 sẽ kiểm tra giao diện, T-020 thử lại việc nhận khách qua API tạo đơn.

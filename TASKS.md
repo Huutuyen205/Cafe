@@ -12,7 +12,7 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Antigravity | Antigravity | T-005 | Xong · Claude đã review, theo dõi BUG-016..018 |
 | T-011 | E01-REQ-08..10 | Thực đơn: API | Codex | Antigravity | Antigravity | T-010 | Xong |
 | T-012 | E01-REQ-08..10 | Thực đơn: màn hình | Antigravity | Codex | Antigravity (trình duyệt), Codex (tự động) | T-011 | Xong |
-| T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Antigravity | T-010 | Chờ |
+| T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Codex, Antigravity | T-010 | Xong |
 | T-014 | E01-REQ-11..12 | Khu vực, bàn: màn hình | Antigravity | Codex | Codex | T-013 | Chờ |
 | T-020 | E02-REQ-01..04, 08; E04-REQ-01 | Mở ca, tạo đơn, thêm món, thu tiền: API | Codex | Claude | Antigravity | T-011, T-013 | Chờ |
 | T-021 | E02-REQ-01..04, 08..11 | Màn hình POS, thu tiền, hóa đơn 80mm | Antigravity | Codex | Codex | T-020 | Chờ |
