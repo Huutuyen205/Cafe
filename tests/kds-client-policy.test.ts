@@ -346,7 +346,7 @@ describe('KDS advance guard (BUG-049)', () => {
     ).toBeNull();
 
     // Release with cooldown after server confirmed new action at t0 + 120ms
-    guard.release(tok1!, { applyCooldown: true, nowMs: t0 + 120 });
+    guard.release(tok1!, t0 + 120);
 
     // Double-taps at +50ms, +150ms, +300ms, +599ms after switch are all blocked
     for (const delta of [50, 150, 300, KDS_ACTION_COOLDOWN_MS - 1]) {
@@ -370,7 +370,7 @@ describe('KDS advance guard (BUG-049)', () => {
       nowMs: t0 + 120 + KDS_ACTION_COOLDOWN_MS,
     });
     expect(tok2).not.toBeNull();
-    guard.release(tok2!, { applyCooldown: false, nowMs: t0 + 800 });
+    guard.release(tok2!, t0 + 800);
   });
 
   it('mutually blocks item and whole-ticket actions on the same ticket while allowing other tickets', () => {
@@ -416,9 +416,9 @@ describe('KDS advance guard (BUG-049)', () => {
       }),
     ).toBeNull();
 
-    // Release on reload failure (applyCooldown: false) immediately unlocks without staying stuck
-    guard.release(itemTok!, { applyCooldown: false, nowMs: t0 + 50 });
-    guard.release(otherTicketTok!, { applyCooldown: false, nowMs: t0 + 50 });
+    // The result may be unknown (lost response, partial batch), so every release pauses, then unlocks
+    guard.release(itemTok!, t0 + 50);
+    guard.release(otherTicketTok!, t0 + 50);
     expect(
       guard.tryAcquire({
         kind: 'ticket',
@@ -426,6 +426,15 @@ describe('KDS advance guard (BUG-049)', () => {
         itemIds: ['i1', 'i2'],
         lockKey: 'ticket:o1:1',
         nowMs: t0 + 51,
+      }),
+    ).toBeNull();
+    expect(
+      guard.tryAcquire({
+        kind: 'ticket',
+        ticketKey: 'o1:1',
+        itemIds: ['i1', 'i2'],
+        lockKey: 'ticket:o1:1',
+        nowMs: t0 + 50 + KDS_ACTION_COOLDOWN_MS,
       }),
     ).not.toBeNull();
   });
@@ -440,7 +449,7 @@ describe('KDS advance guard (BUG-049)', () => {
       nowMs: 30_000,
     });
     expect(tok).not.toBeNull();
-    guard.release(tok!, { applyCooldown: true, nowMs: 30_100 });
+    guard.release(tok!, 30_100);
 
     expect(
       guard.tryAcquire({

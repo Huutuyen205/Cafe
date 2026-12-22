@@ -569,9 +569,7 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
       });
 
       let needsReload = false;
-      let patchSucceeded = false;
       try {
-        let allChunksOk = true;
         for (const chunk of chunks) {
           const res = await fetchFloorJsonWithTimeout<{ items?: { id: string; status: string }[] } & ApiErrorBody>(
             '/api/v1/kds/items',
@@ -586,7 +584,6 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           if (!mountedRef.current || accessRevokedRef.current) return;
 
           if (!res.ok) {
-            allChunksOk = false;
             if (res.status === 401) {
               handleUnauthorized();
               return;
@@ -619,7 +616,6 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           }
           needsReload = true;
         }
-        patchSucceeded = allChunksOk && needsReload;
       } catch (err) {
         if (!mountedRef.current || accessRevokedRef.current) return;
         // Rule 8: Never guess result on timeout or network error; reload real state from server.
@@ -642,12 +638,8 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           cancelActiveLoad(true);
           await fetchQueue('after-mutation');
         }
-        // Another action can supersede this reload, and the button still changes moments later.
-        const shouldCooldown = patchSucceeded;
-        advanceGuardRef.current.release(token, {
-          applyCooldown: shouldCooldown,
-          nowMs: Date.now(),
-        });
+        // Always pause: a lost response or a partly sent batch may still have been saved.
+        advanceGuardRef.current.release(token, Date.now());
         if (mountedRef.current) {
           setBusyKeys((prev) => {
             if (!prev.has(lockKey)) return prev;
@@ -655,11 +647,9 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
             next.delete(lockKey);
             return next;
           });
-          if (shouldCooldown) {
-            const uiKeys = token.itemIds.map((id) => `item:${id}`);
-            if (token.kind === 'ticket') uiKeys.push(`ticket:${token.ticketKey}`);
-            applyUiCooldown(uiKeys);
-          }
+          const uiKeys = token.itemIds.map((id) => `item:${id}`);
+          if (token.kind === 'ticket') uiKeys.push(`ticket:${token.ticketKey}`);
+          applyUiCooldown(uiKeys);
         }
       }
     },

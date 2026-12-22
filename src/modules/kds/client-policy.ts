@@ -371,7 +371,7 @@ export interface KdsAdvanceGuard {
   tryAcquire: (input: KdsAdvanceAcquireInput) => KdsAdvanceToken | null;
   release: (
     token: KdsAdvanceToken,
-    options: { applyCooldown: boolean; nowMs: number },
+    nowMs: number,
   ) => void;
   reset: () => void;
 }
@@ -424,7 +424,7 @@ export function createKdsAdvanceGuard(cooldownMs = KDS_ACTION_COOLDOWN_MS): KdsA
 
   const release = (
     token: KdsAdvanceToken,
-    options: { applyCooldown: boolean; nowMs: number },
+    nowMs: number,
   ): void => {
     activeLockKeys.delete(token.lockKey);
     if (token.kind === 'ticket') {
@@ -434,8 +434,8 @@ export function createKdsAdvanceGuard(cooldownMs = KDS_ACTION_COOLDOWN_MS): KdsA
         activeItemLocks.delete(id);
       }
     }
-    if (options.applyCooldown && cooldownMs > 0) {
-      const until = options.nowMs + cooldownMs;
+    if (cooldownMs > 0) {
+      const until = nowMs + cooldownMs;
       if (token.kind === 'ticket') {
         cooldownUntilByTicket.set(token.ticketKey, until);
       }
