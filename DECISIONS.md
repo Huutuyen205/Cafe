@@ -18,3 +18,6 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-012 | 2026-12-22 | Mức "mù" khi chốt ca | Ẩn số sổ sách / chặn cả xem đơn đã thu | Chỉ ẩn số sổ sách và chênh lệch | Thu ngân cần xem đơn để in lại. Thu ngân cố ý vẫn có thể tự cộng | Claude (Assumption) |
 | DEC-013 | 2026-12-22 | Chu kỳ polling KDS | 2 giây / 1,5 giây | 1,5 giây | 2 giây cộng độ trễ mạng sẽ vượt mục tiêu ≤ 2 giây | Claude (Assumption) |
 | DEC-014 | 2026-12-22 | Vai database riêng cho ứng dụng | Có / không | Không ở V1 | Đơn giản, khớp cách Supabase đang cấu hình | Claude (Assumption) |
+| DEC-015 | 2026-12-22 | Mã món chưa có mẫu cụ thể | Cho mọi ký tự / giới hạn ký tự | Chữ Latin A–Z, số, gạch nối và gạch dưới. Bỏ khoảng trắng hai đầu, đổi sang chữ hoa | Khớp dữ liệu mẫu và ràng buộc viết hoa | Codex (Assumption) |
+| DEC-016 | 2026-12-22 | Sửa một phần thực đơn | Thay toàn bộ / chỉ cập nhật trường gửi lên | PATCH giữ nguyên trường không gửi. Khi gửi sizes, ngừng dùng cỡ bị bỏ, dùng lại id cũ để mở lại | Tránh mất kích cỡ khi chỉ đổi giá hoặc trạng thái | Codex (Assumption) |
+| DEC-017 | 2026-12-22 | Phạm vi xem thực đơn | Hiện mọi trạng thái / lọc theo mục đích | Mặc định ẩn nhóm HIDDEN, món ARCHIVED, cỡ INACTIVE. Vẫn hiện món và topping hết hàng. Quản trị dùng includeArchived=1 để xem đủ | Phù hợp SCR-05 và SCR-06 | Codex (Assumption) |
