@@ -110,3 +110,7 @@ Antigravity thử lại hai lần, BUG-074 đến 078 đều đạt và đã đ�
 Claude viết docs/phat-hanh/BAO-MAT.md, tìm ra và sửa BUG-079, thêm tiêu đề bảo vệ trình duyệt. `node .local-db/check-nhanh.mjs`: mã 0, đơn vị 130/130, tích hợp 106/106, build 40/40. Chưa commit, chờ Codex review theo .local-db/T-060-codex.md và Antigravity kiểm trình duyệt. Antigravity đồng thời viết T-062. Hai AI này không sửa mã.
 
 Codex chạy lại 15/15 bài, đề nghị đóng BUG-079, chỉ ra báo cáo mô tả sai điều kiện dùng PIN, Claude đã sửa. Antigravity kiểm trình duyệt đạt. T-060 xong. Claude viết sao lưu, khôi phục, dọn dữ liệu và docs/phat-hanh/TRIEN-KHAI.md cho T-061, chờ Codex review theo .local-db/T-061-codex.md. Còn phải chạy lại đủ bộ kiểm tra và chạy thử bản build khi Antigravity tắt ứng dụng thử.
+
+## T-061 ngày 23/12/2026
+
+Codex review ba lần, tìm ra BUG-080 đến 084 trước khi commit, trong đó dọn dữ liệu gây ghi trùng tiền và sao lưu thiếu đơn. Claude sửa và thêm test, Codex duyệt, phiếu docs/ban-giao/T-061-review-codex.md. Sau lần duyệt, Claude chỉ thêm thời hạn kết nối 10 giây theo góp ý. `npx vitest run --config vitest.integration.ts backup` 4/4, lint và kiểm kiểu đạt. Còn chạy đủ bộ kiểm tra và chạy thử bản build khi Antigravity tắt ứng dụng thử.

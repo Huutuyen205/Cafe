@@ -66,7 +66,7 @@ Còn lại: trong lúc bị tấn công, người mới đăng nhập có thể 
 |---|---|---|
 | Ai biết tên đăng nhập có thể cố tình nhập sai 5 lần để khóa đăng nhập tài khoản đó 5 phút | Là mặt trái của quy tắc khóa. Người đang đăng nhập không bị ảnh hưởng | Dùng tên khó đoán cho Chủ quán, nên có hai tài khoản Chủ quán |
 | PIN chỉ có 6 số và cho đặt số dễ đoán như 123456 | Sai 5 lần thì khóa 5 phút và có nhật ký | Nhắc trong hướng dẫn sử dụng, xem nhật ký khóa PIN |
-| Phiên hết hạn, khóa chống gửi trùng và tên đăng nhập sai không được dọn, database lớn dần | Không lộ dữ liệu | Chạy `npm run db:cleanup` định kỳ, xem `TRIEN-KHAI.md` |
+| Phiên hết hạn và tên đăng nhập sai không tự dọn, database lớn dần | Không lộ dữ liệu | Chạy `npm run db:cleanup` định kỳ, xem `TRIEN-KHAI.md`. Khóa chống gửi trùng được giữ lại có chủ đích |
 | Nhân viên không tự đổi được mật khẩu, người quản lý đặt giúp nên biết mật khẩu | V1 không có yêu cầu này | Hoàng quyết ở bản sau |
 | 4 cảnh báo từ công cụ kiểm thư viện, `effect` và `mysql2` | Không nằm trong phần mềm chạy ở quán. Chỉ đi theo công cụ dòng lệnh Prisma. Không có trong tệp máy chủ đã build và ứng dụng không dùng MySQL | Nâng Prisma khi có bản ổn định đã vá, không dùng `--force` |
 | Duyệt PIN trong đơn giữ một kết nối chính lúc chờ kiểm PIN, và chưa giới hạn số màn hình mở cùng lúc | Cần có tài khoản mới làm được. 36 lượt duyệt cùng lúc trên 12 đơn xong trong 1,4 giây, không lỗi hệ thống | Theo dõi khi chạy thật |

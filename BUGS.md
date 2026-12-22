@@ -81,3 +81,8 @@
 | BUG-077 | NFR-05 | O M | UAT 3: mở chi tiết ca | Hiện thông tin dễ hiểu | Tái hiện 2/2: hiện mã nội bộ của ca | Thấp | Antigravity | Claude | Antigravity | 1 | Đóng |
 | BUG-078 | NFR-05 | O M | UAT 3: mở trang nhân sự trên điện thoại | Nút tối thiểu 44px, không tràn | Tái hiện 2/2: nút 38px, bảng 6 cột khó đọc | Thấp | Antigravity | Claude | Antigravity | 2 | Đóng |
 | BUG-079 | NFR-03 | Tất cả | T-060: 600 lượt đăng nhập sai cùng lúc khi đang bán | Người lạ không làm chậm được quầy bán | Đơn chậm nhất 2,26 giây, 451 lượt đăng nhập lỗi 500 | Trung bình | Claude | Claude | Codex | 1 | Đóng |
+| BUG-080 | NFR-06 | Tất cả | Review T-061: dọn khóa chống gửi trùng 31 ngày rồi gửi lại yêu cầu cũ | Không ghi thu hai lần (BR-18) | Hai đơn, hai khoản thu. Phát hiện trước khi commit | Nghiêm trọng | Codex | Claude | Codex | 1 | Đóng |
+| BUG-081 | NFR-06 | Tất cả | Review T-061: sao lưu bằng tài khoản bị giới hạn đọc | Báo lỗi | Báo thành công với 0/2 đơn. Phát hiện trước khi commit | Nghiêm trọng | Codex | Claude | Codex | 1 | Đóng |
+| BUG-082 | NFR-06 | Tất cả | Review T-061: ghi chú có ký tự ngắt dòng đặc biệt | Khôi phục được | Báo lỗi, không khôi phục được | Cao | Codex | Claude | Codex | 1 | Đóng |
+| BUG-083 | NFR-06 | Tất cả | Review T-061: làm theo hướng dẫn khôi phục | Không đụng database của quán | Hướng dẫn cũ dễ chạy tạo bảng nhầm vào database của quán. Công cụ nay tự tạo bảng ở đích và từ chối đích trùng | Cao | Codex | Claude | Codex | 2 | Đóng |
+| BUG-084 | NFR-06 | Tất cả | Review T-061: tệp hỏng, sao lưu trùng tên | Chỉ in câu của ứng dụng, không ghi đè | Lỗi in ra một phần tệp. Hai bản cùng thời điểm ghi đè nhau | Trung bình | Codex | Claude | Codex | 1 | Đóng |

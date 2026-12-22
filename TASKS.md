@@ -25,5 +25,5 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-041 | E04-REQ-01..07 | Ca, báo cáo: màn hình | Antigravity | Claude | Claude | T-040 | Xong |
 | T-050 | Tất cả | UAT 3 vòng, họp, sửa lỗi | Cả ba | Xoay vòng | Xoay vòng | T-041 | Xong |
 | T-060 | NFR-03 | Báo cáo bảo mật | Claude | Codex, Antigravity | | T-050 | Xong |
-| T-061 | NFR-06 | Triển khai, sao lưu, quay lại bản cũ | Claude | Codex | | T-050 | Chờ review |
+| T-061 | NFR-06 | Triển khai, sao lưu, quay lại bản cũ | Claude | Codex | | T-050 | Xong |
 | T-062 | | Hướng dẫn sử dụng theo actor | Antigravity | Claude | | T-050 | Đang làm |
