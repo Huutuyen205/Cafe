@@ -20,3 +20,11 @@ T-013 đã commit cục bộ tại 198946b. T-014 đang làm sơ đồ /tables v
 T-014 đã thử trên trình duyệt ở 390px và 1280px với bốn vai. Codex đã review giao diện, npm run check qua 36/36 kiểm thử và build 24/24 trang. Claude đã duyệt quyền và bảo mật T-014. Bàn có khách và lỗi 409 trên trình duyệt cần kiểm tra lại ở T-020. Đã xử lý BUG-016 trước T-020.
 
 T-014 đã commit tại b4df1ae. Claude đã đồng ý đóng BUG-016 sau khi rà mã, npm run check qua 43/43 kiểm thử và build 24/24 trang. BUG-019 đến BUG-021 cần sửa trước khi đưa đơn thật lên sơ đồ thử nghiệm.
+
+## Bàn giao trưởng nhóm cho Claude theo lệnh Hoàng ngày 22/12/2026
+
+Claude tiếp quản điều phối từ Codex, giữ nhiệm vụ BA, kiến trúc, bảo mật và review logic tiền, quyền. Codex phụ trách backend, database, API và kiểm thử tự động. Antigravity phụ trách giao diện, trình duyệt và tài liệu. Tiếp tục theo TASKS.md, mỗi lúc chỉ một AI sửa mã.
+
+HEAD 588c326 đã đóng BUG-016. Bản sửa BUG-019 đến BUG-021 của Antigravity chưa commit. Codex đã review mã, đối chiếu phiếu T-014 và đồng ý đóng ba lỗi. npm run check trả mã 0, lint và typecheck thành công, 8/8 đơn vị, 35/35 tích hợp và build 24/24 trang. Vitest cảnh báo đóng tiến trình idempotency.test.ts chậm. Kiểm riêng bằng node --import tsx và assert qua 5/5 ca timeout, hủy và xác minh lại quyền. Claude cập nhật trạng thái, xử lý dòng trắng cuối phiếu T-014, commit phần bàn giao rồi tiếp tục T-020. BUG-017 và BUG-018 vẫn mở.
+
+Claude đã nhận quyền trưởng nhóm, đọc lại toàn bộ thay đổi và đóng BUG-019 đến BUG-021 theo kết quả review của Codex. Sửa một chú thích về nguồn SSE ở /tables cho khớp API-43, T-030. Chạy lại đủ các phần của npm run check, riêng phần độc lập chạy song song: lint, typecheck, 8/8 đơn vị, 35/35 tích hợp và build 24/24 trang đều đạt. Bắt đầu T-020, Codex làm, Claude review, Antigravity kiểm tra.

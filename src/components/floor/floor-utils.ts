@@ -1,6 +1,133 @@
+import { getDefaultRouteForRole } from '@/modules/auth/policy';
+import type { UserPublicDto, UserRoleType } from '@/modules/auth/schemas';
 import type { FloorArea, FloorDto, FloorTable } from '@/modules/floor/schemas';
 
 export const MAX_SORT_ORDER = 2147483647;
+export const FLOOR_FETCH_TIMEOUT_MS = 5000;
+
+export class FloorFetchTimeoutError extends Error {
+  constructor(message = 'Request timed out') {
+    super(message);
+    this.name = 'FloorFetchTimeoutError';
+  }
+}
+
+export interface FloorJsonResponse<T> {
+  status: number;
+  ok: boolean;
+  data: T | null;
+}
+
+export async function fetchFloorJsonWithTimeout<T>(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = FLOOR_FETCH_TIMEOUT_MS,
+): Promise<FloorJsonResponse<T>> {
+  const outerSignal = init.signal;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onOuterAbort = () => {
+    controller.abort();
+  };
+
+  if (outerSignal) {
+    if (outerSignal.aborted) {
+      controller.abort();
+    } else {
+      outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+  }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = globalThis.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+      reject(new FloorFetchTimeoutError());
+    }, timeoutMs);
+  });
+
+  try {
+    const requestPromise = (async (): Promise<FloorJsonResponse<T>> => {
+      const res = await fetch(input, {
+        ...init,
+        signal: controller.signal,
+      });
+      const data = (await res.json().catch(() => null)) as T | null;
+      return {
+        status: res.status,
+        ok: res.ok,
+        data,
+      };
+    })();
+    requestPromise.catch(() => undefined);
+    return await Promise.race([requestPromise, timeoutPromise]);
+  } catch (err) {
+    if (timedOut) {
+      throw new FloorFetchTimeoutError();
+    }
+    throw err;
+  } finally {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
+    if (outerSignal) {
+      outerSignal.removeEventListener('abort', onOuterAbort);
+    }
+  }
+}
+
+export type RoleReverifyResult =
+  | { kind: 'redirect'; to: string }
+  | { kind: 'denied'; message: string }
+  | { kind: 'error'; message: string };
+
+export async function reverifyRoleAfterForbidden(
+  allowedRoles: readonly UserRoleType[],
+  signal?: AbortSignal,
+): Promise<RoleReverifyResult> {
+  try {
+    const res = await fetchFloorJsonWithTimeout<{ user?: UserPublicDto }>(
+      '/api/v1/auth/me',
+      {
+        credentials: 'include',
+        cache: 'no-store',
+        signal,
+      },
+      FLOOR_FETCH_TIMEOUT_MS,
+    );
+    if (!res.ok) {
+      if (res.status === 401) {
+        return { kind: 'redirect', to: '/login' };
+      }
+      return {
+        kind: 'error',
+        message: 'Không thể xác minh lại quyền truy cập lúc này. Vui lòng thử lại hoặc đăng nhập lại.',
+      };
+    }
+    const role = res.data?.user?.role;
+    if (!role) {
+      return { kind: 'redirect', to: '/login' };
+    }
+    if (!allowedRoles.includes(role)) {
+      return { kind: 'redirect', to: getDefaultRouteForRole(role) };
+    }
+    return {
+      kind: 'denied',
+      message: 'Bạn không còn quyền xem dữ liệu hoặc thực hiện thao tác trên màn hình này.',
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    return {
+      kind: 'error',
+      message:
+        'Không thể kết nối máy chủ để xác minh lại quyền truy cập. Vui lòng thử lại hoặc đăng nhập lại.',
+    };
+  }
+}
 
 export interface FloorApiErrorBody {
   error?: {

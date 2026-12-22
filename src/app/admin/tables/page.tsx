@@ -9,7 +9,11 @@ import { AreaModal, TableModal } from '@/components/floor/floor-modals';
 import {
   countAreaStats,
   countFloorStats,
+  FLOOR_FETCH_TIMEOUT_MS,
+  FloorFetchTimeoutError,
+  fetchFloorJsonWithTimeout,
   mapFloorError,
+  reverifyRoleAfterForbidden,
   type EditableTableContext,
   type FloorApiErrorBody,
 } from '@/components/floor/floor-utils';
@@ -18,6 +22,11 @@ import type { FloorArea, FloorDto, FloorTable } from '@/modules/floor/schemas';
 
 const ADMIN_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER'];
 type ActiveFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+type AccessState =
+  | { kind: 'ok' }
+  | { kind: 'verifying' }
+  | { kind: 'denied'; message: string }
+  | { kind: 'error'; message: string };
 
 export default function AdminTablesPage() {
   return (
@@ -32,8 +41,10 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
 
   const [floor, setFloor] = useState<FloorDto>({ areas: [] });
   const [loading, setLoading] = useState(true);
+  const [hasSucceededOnce, setHasSucceededOnce] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [accessState, setAccessState] = useState<AccessState>({ kind: 'ok' });
 
   const [selectedAreaId, setSelectedAreaId] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('ALL');
@@ -53,10 +64,59 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
+  const verifyAbortRef = useRef<AbortController | null>(null);
+  const accessRevokedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  const clearSensitiveAndStop = useCallback(() => {
+    accessRevokedRef.current = true;
+    loadSeqRef.current += 1;
+    loadAbortRef.current?.abort();
+    setFloor({ areas: [] });
+    setHasSucceededOnce(false);
+    setLoading(false);
+    setSelectedAreaId('');
+    setLoadError(null);
+    setToast(null);
+    setToggling({});
+    setAreaModal({ open: false, editing: null });
+    setTableModal({ open: false, editing: null });
+  }, []);
+
+  const verifyAccessAfterForbidden = useCallback(async () => {
+    verifyAbortRef.current?.abort();
+    const controller = new AbortController();
+    verifyAbortRef.current = controller;
+    setAccessState({ kind: 'verifying' });
+    try {
+      const result = await reverifyRoleAfterForbidden(ADMIN_ROLES, controller.signal);
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (result.kind === 'redirect') {
+        router.replace(result.to);
+        return;
+      }
+      setAccessState(result);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (mountedRef.current) {
+        setAccessState({
+          kind: 'error',
+          message: 'Không thể xác minh lại quyền truy cập. Vui lòng thử lại hoặc đăng nhập lại.',
+        });
+      }
+    }
+  }, [router]);
 
   const handleUnauthorized = useCallback(() => {
+    clearSensitiveAndStop();
+    setAccessState({ kind: 'verifying' });
     router.replace('/login');
-  }, [router]);
+  }, [clearSensitiveAndStop, router]);
+
+  const handleForbidden = useCallback(() => {
+    clearSensitiveAndStop();
+    void verifyAccessAfterForbidden();
+  }, [clearSensitiveAndStop, verifyAccessAfterForbidden]);
 
   const showToast = useCallback((kind: 'ok' | 'err', text: string) => {
     setToast({ kind, text });
@@ -69,54 +129,76 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   }, [toast]);
 
   const loadFloor = useCallback(async (): Promise<FloorDto | null> => {
+    if (accessRevokedRef.current) return null;
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
 
     try {
-      const res = await fetch('/api/v1/floor?includeInactive=1', {
-        credentials: 'include',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (seq !== loadSeqRef.current) return null;
+      const res = await fetchFloorJsonWithTimeout<FloorDto & FloorApiErrorBody>(
+        '/api/v1/floor?includeInactive=1',
+        {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        },
+        FLOOR_FETCH_TIMEOUT_MS,
+      );
+      if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) {
+        return null;
+      }
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as FloorApiErrorBody | null;
-        if (seq !== loadSeqRef.current) return null;
         if (res.status === 401) {
           handleUnauthorized();
           return null;
         }
+        if (res.status === 403) {
+          handleForbidden();
+          return null;
+        }
         setLoadError(
-          mapFloorError(res.status, body, 'Không tải được danh sách khu vực và bàn.').message,
+          mapFloorError(res.status, res.data, 'Không tải được danh sách khu vực và bàn.').message,
         );
         return null;
       }
-      const data = (await res.json()) as FloorDto;
-      if (seq !== loadSeqRef.current) return null;
+      if (!res.data || !Array.isArray(res.data.areas)) {
+        setLoadError('Dữ liệu khu vực và bàn trả về không hợp lệ. Vui lòng bấm Tải lại.');
+        return null;
+      }
+      const nextFloor: FloorDto = { areas: res.data.areas };
       setLoadError(null);
-      setFloor(data);
-      return data;
+      setFloor(nextFloor);
+      setHasSucceededOnce(true);
+      return nextFloor;
     } catch (err) {
-      if (seq !== loadSeqRef.current) return null;
+      if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) {
+        return null;
+      }
+      if (err instanceof FloorFetchTimeoutError) {
+        setLoadError('Quá thời gian kết nối máy chủ. Kiểm tra mạng rồi bấm Tải lại.');
+        return null;
+      }
       if (err instanceof DOMException && err.name === 'AbortError') return null;
       setLoadError('Không thể kết nối máy chủ. Kiểm tra mạng rồi bấm Tải lại.');
       return null;
     } finally {
-      if (seq === loadSeqRef.current) {
+      if (mountedRef.current && seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
-  }, [handleUnauthorized]);
+  }, [handleForbidden, handleUnauthorized]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const timer = window.setTimeout(() => {
       void loadFloor();
     }, 0);
     return () => {
+      mountedRef.current = false;
       window.clearTimeout(timer);
       loadAbortRef.current?.abort();
+      verifyAbortRef.current?.abort();
     };
   }, [loadFloor]);
 
@@ -155,6 +237,10 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           handleUnauthorized();
           return;
         }
+        if (res.status === 403) {
+          handleForbidden();
+          return;
+        }
         const mapped = mapFloorError(res.status, body, 'Không đổi được trạng thái bàn.');
         showToast('err', mapped.message);
         if (mapped.shouldReload) {
@@ -170,9 +256,69 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     } catch {
       showToast('err', 'Lỗi kết nối máy chủ. Không thể cập nhật trạng thái bàn.');
     } finally {
-      setToggling((prev) => ({ ...prev, [key]: false }));
+      if (mountedRef.current && !accessRevokedRef.current) {
+        setToggling((prev) => ({ ...prev, [key]: false }));
+      }
     }
   };
+
+  if (accessState.kind !== 'ok') {
+    return (
+      <main
+        className="min-h-screen flex items-center justify-center p-6"
+        style={{ backgroundColor: 'var(--color-bg-canvas)' }}
+      >
+        <div
+          className="w-full max-w-md rounded-2xl border p-6 text-center space-y-4"
+          style={{
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
+          }}
+        >
+          {accessState.kind === 'verifying' ? (
+            <p className="text-[14px] font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+              Đang kiểm tra lại quyền truy cập...
+            </p>
+          ) : (
+            <>
+              <h1 className="text-[18px] font-bold">Không có quyền truy cập</h1>
+              <p
+                role="alert"
+                className="text-[13px] font-medium"
+                style={{ color: 'var(--color-status-danger-text)' }}
+              >
+                {accessState.message}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void verifyAccessAfterForbidden()}
+                  className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-surface-subtle)',
+                    borderColor: 'var(--color-border-strong)',
+                  }}
+                >
+                  Kiểm tra lại quyền
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.replace('/login')}
+                  className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-brand-primary)',
+                    color: 'var(--color-brand-primary-fg)',
+                  }}
+                >
+                  Đăng nhập lại
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <AdminShell currentUser={currentUser}>
@@ -180,8 +326,9 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
         <div>
           <h1 className="text-[22px] font-bold">Quản trị khu vực và bàn</h1>
           <p className="text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>
-            Thiết lập khu vực, sắp xếp thứ tự bàn và bật/tắt bàn trống ({floor.areas.length} khu
-            vực · {floorStats.total} bàn).
+            {hasSucceededOnce
+              ? `Thiết lập khu vực, sắp xếp thứ tự bàn và bật/tắt bàn trống (${floor.areas.length} khu vực · ${floorStats.total} bàn).`
+              : 'Thiết lập khu vực, sắp xếp thứ tự bàn và bật/tắt bàn trống.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -308,7 +455,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
             ))}
           </div>
         </div>
-      ) : floor.areas.length === 0 ? (
+      ) : !hasSucceededOnce ? null : floor.areas.length === 0 ? (
         <div
           className="rounded-2xl border p-8 text-center space-y-3"
           style={{
@@ -839,6 +986,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           editing={areaModal.editing}
           onClose={() => setAreaModal({ open: false, editing: null })}
           onUnauthorized={handleUnauthorized}
+          onForbidden={handleForbidden}
           onConflictReload={async () => {
             await loadFloor();
           }}
@@ -858,6 +1006,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           defaultAreaId={currentArea?.id ?? floor.areas[0]?.id ?? ''}
           onClose={() => setTableModal({ open: false, editing: null })}
           onUnauthorized={handleUnauthorized}
+          onForbidden={handleForbidden}
           onConflictReload={async () => {
             await loadFloor();
           }}

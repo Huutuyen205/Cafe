@@ -92,3 +92,44 @@ Triển khai hoàn chỉnh phần giao diện (Frontend) cho **T-014 (Khu vực,
 ## Codex kiểm tra chéo ngày 22/12/2026
 
 Đã rà mã giao diện, cơ chế tải lại và điều hướng, sửa tham chiếu API-43 và API-50 trong phiếu. npm run check trả mã 0, lint và typecheck thành công, 8/8 đơn vị, 28/28 tích hợp, build 24/24 trang. Chạy riêng node --import tsx với assert trên floor-utils.ts qua 11/11 trường hợp về thống kê, thời gian, định dạng tiền, thứ tự và xử lý lỗi 409. Chưa mô phỏng thao tác trên bàn có khách ở trình duyệt. Claude đã duyệt quyền và bảo mật, đồng ý commit. Cần nhắc đăng xuất cuối ca vì trình duyệt tự tải sơ đồ có thể gia hạn phiên.
+
+## Bổ sung sửa BUG-019, BUG-020, BUG-021 (Antigravity)
+
+### Đã sửa
+- **BUG-019 (Hạn chờ tải 5 giây và tự phục hồi polling khi yêu cầu treo):**
+  - Thêm `FLOOR_FETCH_TIMEOUT_MS = 5000`, `FloorFetchTimeoutError` và `fetchFloorJsonWithTimeout` (kết hợp `AbortController` + hẹn giờ 5 giây, dọn timer/listener đầy đủ) trong [floor-utils.ts](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/components/floor/floor-utils.ts).
+  - Áp dụng cho `GET /api/v1/floor` trên `/tables`, `GET /api/v1/floor?includeInactive=1` trên `/admin/tables`, và `GET /api/v1/auth/me` khi xác minh lại quyền. Khi quá 5 giây, hủy yêu cầu treo, báo lỗi quá thời gian kết nối, nhả cờ `pollingBusyRef` (trên `/tables`) / `loading` (trên `/admin/tables`) để polling 2 giây tự động tiếp tục và nút `Tải lại` dùng lại được ngay.
+- **BUG-020 (Không hiện thông báo rỗng khi lần tải đầu thất bại):**
+  - Tách rõ `initialLoading` / `loading` với `hasSucceededOnce` trên cả `/tables` và `/admin/tables`.
+  - Khi lần tải đầu tiên lỗi (mất mạng, timeout, HTTP 5xx), chỉ hiển thị cảnh báo lỗi kèm nút thử lại; không hiển thị `"Quán chưa có bàn nào đang hoạt động."`, không hiển thị bộ lọc `Tất cả (0)` hay `"Chưa có khu vực nào..."` và không ghi số giả `(0 khu vực · 0 bàn)`.
+- **BUG-021 (Xử lý 403 xóa dữ liệu nhạy cảm kể cả form, dừng hiển thị và xác minh lại vai):**
+  - Bổ sung `reverifyRoleAfterForbidden` trong `floor-utils.ts` (gọi `GET /api/v1/auth/me` trong hạn chờ 5 giây, không thay đổi cơ chế phiên 12 giờ) và callback `onForbidden` trên `AreaModal` / `TableModal` trong [floor-modals.tsx](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/components/floor/floor-modals.tsx).
+  - Khi nhận `403` trên `/tables` (`GET /api/v1/floor`) hoặc `/admin/tables` (`GET /api/v1/floor?includeInactive=1`, `PATCH /api/v1/tables/:id`, `POST/PATCH` trong `AreaModal`/`TableModal`): lập tức dừng polling, hủy yêu cầu đang chạy, xóa sạch dữ liệu bàn/khu và xóa dữ liệu form + đóng modal, dừng hiển thị toàn bộ sơ đồ/bảng quản trị (không gắn nhãn `"Mất kết nối"`), rồi xác minh lại vai qua `/api/v1/auth/me` để chuyển về đúng trang mặc định (`/kds` với `BARISTA`, `/pos` với `CASHIER`, `/login` nếu `401`). Nếu `/api/v1/auth/me` lỗi mạng hoặc trả lại cùng vai, giữ nguyên màn hình giới hạn không lộ dữ liệu cũ cùng nút `Kiểm tra lại quyền` và `Đăng nhập lại`.
+
+### File đã sửa trong vòng này
+- [src/components/floor/floor-utils.ts](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/components/floor/floor-utils.ts)
+- [src/components/floor/floor-modals.tsx](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/components/floor/floor-modals.tsx)
+- [src/app/tables/page.tsx](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/app/tables/page.tsx)
+- [src/app/admin/tables/page.tsx](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/src/app/admin/tables/page.tsx)
+- [docs/ban-giao/T-014-ket-qua.md](file:///C:/Users/TUYEN/orca/workspaces/Cafe/toan-bo-du-an/docs/ban-giao/T-014-ket-qua.md)
+
+### Lệnh đã chạy và kết quả kiểm chứng vòng sửa lỗi
+1. **Mã nguồn tĩnh:**
+   - `npm run lint` → **Đạt** (exit 0, 0 cảnh báo, 0 lỗi trên 73 tệp).
+   - `npm run typecheck` → **Đạt** (exit 0, `prisma generate && next typegen && tsc --noEmit`).
+2. **Trình duyệt Orca với `npm run dev:local -- --port 3217` (`.local-db`):**
+   - **BUG-020 (lỗi lần tải đầu):**
+     - `/admin/tables` (mô phỏng HTTP 500 ở lần tải đầu khi chuyển SPA): chỉ hiện cảnh báo lỗi + nút `Tải lại`, không hiện `"Chưa có khu vực nào"` (`adminHasEmptyMsg=false`) và không hiện `(0 khu vực` (`adminHasFakeZero=false`); bấm `Tải lại` phục hồi 8 bàn/3 khu và xóa cảnh báo.
+     - `/tables` (mô phỏng lỗi mạng ở lần tải đầu khi chuyển SPA): chỉ hiện cảnh báo lỗi + nút `Kết nối lại`, không hiện thông báo rỗng (`tablesHasEmptyMsg=false`), ẩn bộ lọc (`tablesHasFilterBar=false`), phụ đề `"Chưa tải được dữ liệu bàn"`; khi khôi phục mạng, lượt polling 2 giây tự nạp đủ 20 bàn và xóa cảnh báo.
+   - **BUG-019 (fetch chậm/treo ~5 giây và phục hồi polling):**
+     - `/tables`: mô phỏng 1 lượt tải `/api/v1/floor` treo vô hạn → bị hủy đúng sau `5004ms`, hiện cảnh báo `"Quá thời gian kết nối máy chủ — thông tin bàn có thể chưa phải mới nhất."` trong khi giữ 20 bàn; không cần bấm nút, lượt polling 2 giây kế tiếp tự chạy lại (`recoveryCalls=1`), xóa cảnh báo và cập nhật đồng hồ `"Tự cập nhật 2s"`.
+     - `/admin/tables`: mô phỏng lượt tải lại treo vô hạn → bị hủy sau `5012ms`, hiện cảnh báo `"Quá thời gian kết nối máy chủ. Kiểm tra mạng rồi bấm Tải lại."`, nút `Tải lại` mở lại ngay (`retryEnabled=true`); bấm `Tải lại` phục hồi 8 bàn và xóa cảnh báo.
+   - **BUG-021 (403 xóa dữ liệu nhạy cảm kể cả form, dừng hiển thị, xác minh vai chuyển đúng trang):**
+     - `/admin/tables` (hai tab thật): Tab 1 (`OWNER`) mở `TableModal` sửa `B08` nhập `"B08-secret-403"`; Tab 2 đăng nhập `CASHIER`; Tab 1 bấm `Lưu thay đổi` → nhận `403` thật từ máy chủ, xóa/đóng modal, ẩn toàn bộ dữ liệu quản trị, xác minh `/api/v1/auth/me` và tự chuyển Tab 1 về `/pos` (`dlgText=null`, dữ liệu `B08` trong DB còn nguyên vẹn).
+     - `/tables` (hai tab thật): Tab 1 (`CASHIER`) đang hiển thị 20 bàn; Tab 2 đăng nhập `BARISTA`; trong 2 giây lượt polling Tab 1 nhận `403` thật, xóa dữ liệu bàn, không hiện nhãn `"Mất kết nối"`, xác minh `/api/v1/auth/me` và tự chuyển Tab 1 về `/kds` (`hasB01=false`, `hasOfflineLabel=false`).
+     - Nhánh dự phòng `403` khi `/api/v1/auth/me` lỗi mạng trên `/tables`: ẩn sạch 20 bàn (`hasB01After403=false`), không hiện nhãn `"Mất kết nối"` (`hasOfflineBadgeAfter403=false`), dừng hẳn polling 2 giây (`floorCallsAfter403=0` trong 2,4 giây), hiển thị màn hình `"Không có quyền truy cập"` với nút `Kiểm tra lại quyền` và `Đăng nhập lại`.
+   - **Dọn dẹp:** đã đóng sạch tất cả tab trình duyệt, dừng sạch `dev:local` và PostgreSQL `.local-db` (`PORT_3217_OPEN=False`, `POSTMASTER_PID_EXISTS=False`).
+
+### Giới hạn / chưa thử
+- Không sửa backend, schema, test, tệp điều phối (`BUGS.md`, `TASKS.md`, `DECISIONS.md`, `TIEN-DO.md`) và không thay đổi cơ chế phiên 12 giờ.
+- Chưa tự duyệt, chưa đóng `BUG-019..021`, chưa commit; chờ Codex kiểm tra chéo.

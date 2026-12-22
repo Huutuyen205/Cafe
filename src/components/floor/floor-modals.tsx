@@ -115,12 +115,14 @@ export function AreaModal({
   editing,
   onClose,
   onUnauthorized,
+  onForbidden,
   onConflictReload,
   onSaved,
 }: {
   editing: FloorArea | null;
   onClose: () => void;
   onUnauthorized: () => void;
+  onForbidden: () => void;
   onConflictReload: () => Promise<void>;
   onSaved: (message: string, savedAreaId?: string) => Promise<void>;
 }) {
@@ -185,7 +187,17 @@ export function AreaModal({
       if (!res.ok) {
         const mapped = mapFloorError(res.status, body, 'Không lưu được khu vực.');
         if (res.status === 401) {
+          setName('');
+          setSortOrder('');
+          setError(null);
           onUnauthorized();
+          return;
+        }
+        if (res.status === 403) {
+          setName('');
+          setSortOrder('');
+          setError(null);
+          onForbidden();
           return;
         }
         setError(mapped.message);
@@ -332,6 +344,7 @@ export function TableModal({
   defaultAreaId,
   onClose,
   onUnauthorized,
+  onForbidden,
   onConflictReload,
   onSaved,
 }: {
@@ -340,6 +353,7 @@ export function TableModal({
   defaultAreaId: string;
   onClose: () => void;
   onUnauthorized: () => void;
+  onForbidden: () => void;
   onConflictReload: () => Promise<void>;
   onSaved: (message: string, targetAreaId: string) => Promise<void>;
 }) {
@@ -408,7 +422,19 @@ export function TableModal({
       if (!res.ok) {
         const mapped = mapFloorError(res.status, body, 'Không lưu được thông tin bàn.');
         if (res.status === 401) {
+          setName('');
+          setAreaId('');
+          setSortOrder('');
+          setError(null);
           onUnauthorized();
+          return;
+        }
+        if (res.status === 403) {
+          setName('');
+          setAreaId('');
+          setSortOrder('');
+          setError(null);
+          onForbidden();
           return;
         }
         setError(mapped.message);

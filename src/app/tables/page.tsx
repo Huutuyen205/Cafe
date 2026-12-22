@@ -6,10 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RoleGuard } from '@/components/auth/role-guard';
 import {
   countFloorStats,
+  FLOOR_FETCH_TIMEOUT_MS,
+  FloorFetchTimeoutError,
+  fetchFloorJsonWithTimeout,
   formatElapsedMinutes,
   formatTimeVn,
   formatVnd,
   mapFloorError,
+  reverifyRoleAfterForbidden,
   type FloorApiErrorBody,
 } from '@/components/floor/floor-utils';
 import { ROLE_LABELS, type UserPublicDto, type UserRoleType } from '@/modules/auth/schemas';
@@ -18,6 +22,11 @@ import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
 const FLOOR_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'CASHIER'];
 const POLL_INTERVAL_MS = 2000;
 type StatusFilter = 'ALL' | 'EMPTY' | 'OCCUPIED';
+type AccessState =
+  | { kind: 'ok' }
+  | { kind: 'verifying' }
+  | { kind: 'denied'; message: string }
+  | { kind: 'error'; message: string };
 
 export default function TablesPage() {
   return (
@@ -32,11 +41,13 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const isAdmin = currentUser.role === 'OWNER' || currentUser.role === 'MANAGER';
 
   const [floor, setFloor] = useState<FloorDto>({ areas: [] });
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [hasSucceededOnce, setHasSucceededOnce] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [accessState, setAccessState] = useState<AccessState>({ kind: 'ok' });
 
   const [areaFilter, setAreaFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -46,10 +57,68 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
+  const verifyAbortRef = useRef<AbortController | null>(null);
+  const pollIntervalRef = useRef<number | null>(null);
   const pollingBusyRef = useRef(false);
+  const accessRevokedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  const clearSensitiveAndStop = useCallback(() => {
+    accessRevokedRef.current = true;
+    loadSeqRef.current += 1;
+    loadAbortRef.current?.abort();
+    pollingBusyRef.current = false;
+    if (pollIntervalRef.current !== null) {
+      window.clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setFloor({ areas: [] });
+    setHasSucceededOnce(false);
+    setInitialLoading(false);
+    setRefreshing(false);
+    setLastUpdatedAt(null);
+    setNetworkError(null);
+    setLogoutError(null);
+  }, []);
+
+  const verifyAccessAfterForbidden = useCallback(async () => {
+    verifyAbortRef.current?.abort();
+    const controller = new AbortController();
+    verifyAbortRef.current = controller;
+    setAccessState({ kind: 'verifying' });
+    try {
+      const result = await reverifyRoleAfterForbidden(FLOOR_ROLES, controller.signal);
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (result.kind === 'redirect') {
+        router.replace(result.to);
+        return;
+      }
+      setAccessState(result);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (mountedRef.current) {
+        setAccessState({
+          kind: 'error',
+          message: 'Không thể xác minh lại quyền truy cập. Vui lòng thử lại hoặc đăng nhập lại.',
+        });
+      }
+    }
+  }, [router]);
+
+  const handleUnauthorized = useCallback(() => {
+    clearSensitiveAndStop();
+    setAccessState({ kind: 'verifying' });
+    router.replace('/login');
+  }, [clearSensitiveAndStop, router]);
+
+  const handleForbidden = useCallback(() => {
+    clearSensitiveAndStop();
+    void verifyAccessAfterForbidden();
+  }, [clearSensitiveAndStop, verifyAccessAfterForbidden]);
 
   const fetchFloor = useCallback(
     async (mode: 'initial' | 'manual' | 'poll') => {
+      if (accessRevokedRef.current) return;
       if (mode === 'poll' && pollingBusyRef.current) return;
       if (mode === 'poll' && typeof navigator !== 'undefined' && !navigator.onLine) {
         setNetworkError('Mất kết nối mạng — thông tin bàn có thể chưa phải mới nhất.');
@@ -66,69 +135,93 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
       if (mode === 'manual') setRefreshing(true);
 
       try {
-        const res = await fetch('/api/v1/floor', {
-          credentials: 'include',
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (seq !== loadSeqRef.current) return;
+        const res = await fetchFloorJsonWithTimeout<FloorDto & FloorApiErrorBody>(
+          '/api/v1/floor',
+          {
+            credentials: 'include',
+            cache: 'no-store',
+            signal: controller.signal,
+          },
+          FLOOR_FETCH_TIMEOUT_MS,
+        );
+        if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) return;
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as FloorApiErrorBody | null;
-          if (seq !== loadSeqRef.current) return;
           if (res.status === 401) {
-            router.replace('/login');
+            handleUnauthorized();
             return;
           }
-          setNetworkError(mapFloorError(res.status, body, 'Không tải được sơ đồ bàn.').message);
+          if (res.status === 403) {
+            handleForbidden();
+            return;
+          }
+          setNetworkError(
+            mapFloorError(res.status, res.data, 'Không tải được sơ đồ bàn.').message,
+          );
           return;
         }
-        const data = (await res.json()) as FloorDto;
-        if (seq !== loadSeqRef.current) return;
-        setFloor(data);
-        setHasLoaded(true);
+        if (!res.data || !Array.isArray(res.data.areas)) {
+          setNetworkError('Dữ liệu sơ đồ bàn trả về không hợp lệ. Vui lòng tải lại.');
+          return;
+        }
+        setFloor({ areas: res.data.areas });
+        setHasSucceededOnce(true);
         setNetworkError(null);
         const now = new Date();
         setLastUpdatedAt(now);
         setNowMs(now.getTime());
       } catch (err) {
-        if (seq !== loadSeqRef.current) return;
+        if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) return;
+        if (err instanceof FloorFetchTimeoutError) {
+          setNetworkError(
+            'Quá thời gian kết nối máy chủ — thông tin bàn có thể chưa phải mới nhất.',
+          );
+          return;
+        }
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setNetworkError('Mất kết nối máy chủ — thông tin bàn có thể chưa phải mới nhất.');
       } finally {
-        if (seq === loadSeqRef.current) {
+        if (mountedRef.current && seq === loadSeqRef.current) {
           pollingBusyRef.current = false;
-          setHasLoaded(true);
+          setInitialLoading(false);
           setRefreshing(false);
         }
       }
     },
-    [router],
+    [handleForbidden, handleUnauthorized],
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     const start = window.setTimeout(() => {
       void fetchFloor('initial');
     }, 0);
     // Per HOP-DONG-API §6.3.10: poll every 2 seconds for floor map (SSE API-43 joins in T-030).
-    const interval = window.setInterval(() => {
+    pollIntervalRef.current = window.setInterval(() => {
       void fetchFloor('poll');
     }, POLL_INTERVAL_MS);
 
     const onOffline = () => {
+      if (accessRevokedRef.current) return;
       setNetworkError('Mất kết nối mạng — thông tin bàn có thể chưa phải mới nhất.');
     };
     const onOnline = () => {
+      if (accessRevokedRef.current) return;
       void fetchFloor('manual');
     };
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
 
     return () => {
+      mountedRef.current = false;
       window.clearTimeout(start);
-      window.clearInterval(interval);
+      if (pollIntervalRef.current !== null) {
+        window.clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
       loadAbortRef.current?.abort();
+      verifyAbortRef.current?.abort();
     };
   }, [fetchFloor]);
 
@@ -183,6 +276,64 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     () => visibleAreas.reduce((sum, area) => sum + area.tables.length, 0),
     [visibleAreas],
   );
+
+  if (accessState.kind !== 'ok') {
+    return (
+      <main
+        className="min-h-screen flex items-center justify-center p-6"
+        style={{ backgroundColor: 'var(--color-bg-canvas)' }}
+      >
+        <div
+          className="w-full max-w-md rounded-2xl border p-6 text-center space-y-4"
+          style={{
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
+          }}
+        >
+          {accessState.kind === 'verifying' ? (
+            <p className="text-[14px] font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+              Đang kiểm tra lại quyền truy cập...
+            </p>
+          ) : (
+            <>
+              <h1 className="text-[18px] font-bold">Không có quyền truy cập</h1>
+              <p
+                role="alert"
+                className="text-[13px] font-medium"
+                style={{ color: 'var(--color-status-danger-text)' }}
+              >
+                {accessState.message}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void verifyAccessAfterForbidden()}
+                  className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-surface-subtle)',
+                    borderColor: 'var(--color-border-strong)',
+                  }}
+                >
+                  Kiểm tra lại quyền
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.replace('/login')}
+                  className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--color-brand-primary)',
+                    color: 'var(--color-brand-primary-fg)',
+                  }}
+                >
+                  Đăng nhập lại
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -291,7 +442,11 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
             <h1 className="text-[22px] font-bold">Sơ đồ bàn phục vụ</h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px]">
               <span className="font-bold tabular-nums">
-                Đang phục vụ: {stats.occupied}/{stats.total} bàn
+                {hasSucceededOnce
+                  ? `Đang phục vụ: ${stats.occupied}/${stats.total} bàn`
+                  : initialLoading
+                    ? 'Đang tải dữ liệu bàn...'
+                    : 'Chưa tải được dữ liệu bàn'}
               </span>
               <span style={{ color: 'var(--color-border-strong)' }}>·</span>
               <span
@@ -379,102 +534,104 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           </div>
         )}
 
-        {/* Filter bar: Area tabs + Status chips */}
-        <section
-          className="rounded-2xl border p-3 sm:p-4 space-y-3"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-          }}
-        >
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5" role="tablist" aria-label="Lọc theo khu vực">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeAreaId === 'ALL'}
-              onClick={() => setAreaFilter('ALL')}
-              className="whitespace-nowrap min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer transition-colors"
-              style={
-                activeAreaId === 'ALL'
-                  ? {
-                      backgroundColor: 'var(--color-brand-primary)',
-                      color: 'var(--color-brand-primary-fg)',
+        {/* Filter bar: Area tabs + Status chips (only once data has loaded at least once) */}
+        {hasSucceededOnce && (
+          <section
+            className="rounded-2xl border p-3 sm:p-4 space-y-3"
+            style={{
+              backgroundColor: 'var(--color-surface-card)',
+              borderColor: 'var(--color-border-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5" role="tablist" aria-label="Lọc theo khu vực">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeAreaId === 'ALL'}
+                onClick={() => setAreaFilter('ALL')}
+                className="whitespace-nowrap min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer transition-colors"
+                style={
+                  activeAreaId === 'ALL'
+                    ? {
+                        backgroundColor: 'var(--color-brand-primary)',
+                        color: 'var(--color-brand-primary-fg)',
+                      }
+                    : {
+                        backgroundColor: 'var(--color-surface-subtle)',
+                        color: 'var(--color-text-secondary)',
+                      }
+                }
+              >
+                Tất cả ({stats.total})
+              </button>
+              {floor.areas.map((area) => {
+                const selected = activeAreaId === area.id;
+                return (
+                  <button
+                    key={area.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setAreaFilter(area.id)}
+                    className="whitespace-nowrap min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer transition-colors"
+                    style={
+                      selected
+                        ? {
+                            backgroundColor: 'var(--color-brand-primary)',
+                            color: 'var(--color-brand-primary-fg)',
+                          }
+                        : {
+                            backgroundColor: 'var(--color-surface-subtle)',
+                            color: 'var(--color-text-secondary)',
+                          }
                     }
-                  : {
-                      backgroundColor: 'var(--color-surface-subtle)',
-                      color: 'var(--color-text-secondary)',
-                    }
-              }
-            >
-              Tất cả ({stats.total})
-            </button>
-            {floor.areas.map((area) => {
-              const selected = activeAreaId === area.id;
-              return (
-                <button
-                  key={area.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setAreaFilter(area.id)}
-                  className="whitespace-nowrap min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer transition-colors"
-                  style={
-                    selected
-                      ? {
-                          backgroundColor: 'var(--color-brand-primary)',
-                          color: 'var(--color-brand-primary-fg)',
-                        }
-                      : {
-                          backgroundColor: 'var(--color-surface-subtle)',
-                          color: 'var(--color-text-secondary)',
-                        }
-                  }
-                >
-                  {area.name} ({area.tables.length})
-                </button>
-              );
-            })}
-          </div>
+                  >
+                    {area.name} ({area.tables.length})
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2" aria-label="Lọc theo trạng thái bàn">
-            {(
-              [
-                { value: 'ALL', label: `Tất cả (${stats.total})` },
-                { value: 'EMPTY', label: `Trống (${stats.total - stats.occupied})` },
-                { value: 'OCCUPIED', label: `Có khách (${stats.occupied})` },
-              ] as const
-            ).map((chip) => {
-              const active = statusFilter === chip.value;
-              return (
-                <button
-                  key={chip.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setStatusFilter(chip.value)}
-                  className="min-h-[44px] px-3.5 rounded-full border text-[13px] font-bold cursor-pointer transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--color-brand-accent-subtle)',
-                          borderColor: 'var(--color-brand-accent)',
-                          color: 'var(--color-brand-accent-text)',
-                        }
-                      : {
-                          backgroundColor: 'var(--color-surface-card)',
-                          borderColor: 'var(--color-border-strong)',
-                          color: 'var(--color-text-secondary)',
-                        }
-                  }
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            <div className="flex flex-wrap items-center gap-2" aria-label="Lọc theo trạng thái bàn">
+              {(
+                [
+                  { value: 'ALL', label: `Tất cả (${stats.total})` },
+                  { value: 'EMPTY', label: `Trống (${stats.total - stats.occupied})` },
+                  { value: 'OCCUPIED', label: `Có khách (${stats.occupied})` },
+                ] as const
+              ).map((chip) => {
+                const active = statusFilter === chip.value;
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(chip.value)}
+                    className="min-h-[44px] px-3.5 rounded-full border text-[13px] font-bold cursor-pointer transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--color-brand-accent-subtle)',
+                            borderColor: 'var(--color-brand-accent)',
+                            color: 'var(--color-brand-accent-text)',
+                          }
+                        : {
+                            backgroundColor: 'var(--color-surface-card)',
+                            borderColor: 'var(--color-border-strong)',
+                            color: 'var(--color-text-secondary)',
+                          }
+                    }
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Floor Grid */}
-        {!hasLoaded ? (
+        {initialLoading ? (
           <div
             className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"
             aria-busy="true"
@@ -491,7 +648,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
               />
             ))}
           </div>
-        ) : stats.total === 0 ? (
+        ) : !hasSucceededOnce ? null : stats.total === 0 ? (
           <div
             className="rounded-2xl border p-8 text-center space-y-3"
             style={{
