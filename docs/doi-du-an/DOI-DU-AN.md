@@ -27,24 +27,24 @@ Nếu dự án đã có tài liệu tương ứng (trong `_bmad-output` hoặc n
 
 | Vị trí | Tài liệu | Nội dung tối thiểu | Vị trí hiện tại |
 |---|---|---|---|
-| PM | `TASKS.md` | Task, người làm, người review, trạng thái | [điền] |
-| PM | `DECISIONS.md` | Quyết định đã chốt, lý do, ngày | [điền] |
-| BA | Đặc tả yêu cầu (PRD / SRS) | Mục tiêu, phạm vi, FR, NFR, tiêu chí nghiệm thu | [điền] |
-| BA | Actor và ma trận quyền | Ai được xem, thêm, sửa, xóa, duyệt gì | [điền] |
-| BA | Quy tắc nghiệp vụ | Mã BR, điều kiện, kết quả, ngoại lệ | [điền] |
-| BA | Bảng truy vết (RTM) | FR → BR → màn hình → API → test case | [điền] |
-| Architect | Tài liệu kiến trúc | Thành phần, luồng dữ liệu, lựa chọn kỹ thuật | [điền] |
-| Architect | Hợp đồng API | Đầu vào, đầu ra, mã lỗi, quyền gọi | [điền] |
-| UX/UI | Đặc tả màn hình | Luồng, trạng thái trống / đang tải / lỗi, bản điện thoại | [điền] |
-| UX/UI | Quy ước giao diện | Màu, chữ, nút, khoảng cách, thông báo | [điền] |
-| Backend | Thiết kế dữ liệu | Bảng, trường, ràng buộc, quan hệ | [điền] |
-| Backend | Dữ liệu mẫu (seed) | Tài khoản thử cho từng actor, menu, bàn | [điền] |
-| QA | Kế hoạch test và test case | Mã TC, bước, dữ liệu, kết quả mong đợi | [điền] |
-| QA | `BUGS.md` | Lỗi và vòng sửa | [điền] |
-| Security | Báo cáo bảo mật | Phân quyền, đăng nhập, dữ liệu nhạy cảm | [điền] |
-| DevOps | Hướng dẫn triển khai | Môi trường, sao lưu, cách quay lại bản cũ | [điền] |
-| Tài liệu | Hướng dẫn sử dụng | Theo từng actor, có ảnh màn hình | [điền] |
-| Cả ba | `UAT.md` | Kịch bản và kết quả dùng thử | [điền] |
+| PM | `TASKS.md` | Task, người làm, người review, trạng thái | `TASKS.md` |
+| PM | `DECISIONS.md` | Quyết định đã chốt, lý do, ngày | `DECISIONS.md` |
+| BA | Đặc tả yêu cầu (PRD / SRS) | Mục tiêu, phạm vi, FR, NFR, tiêu chí nghiệm thu | PRD trong `_bmad-output` + `docs/yeu-cau/YEU-CAU-V1.md` |
+| BA | Actor và ma trận quyền | Ai được xem, thêm, sửa, xóa, duyệt gì | `docs/yeu-cau/YEU-CAU-V1.md` mục 2 |
+| BA | Quy tắc nghiệp vụ | Mã BR, điều kiện, kết quả, ngoại lệ | `docs/yeu-cau/YEU-CAU-V1.md` mục 3 |
+| BA | Bảng truy vết (RTM) | FR → BR → màn hình → API → test case | `docs/yeu-cau/YEU-CAU-V1.md` mục 6 |
+| Architect | Tài liệu kiến trúc | Thành phần, luồng dữ liệu, lựa chọn kỹ thuật | Architecture Spine trong `_bmad-output` |
+| Architect | Hợp đồng API | Đầu vào, đầu ra, mã lỗi, quyền gọi | `docs/thiet-ke/HOP-DONG-API.md` |
+| UX/UI | Đặc tả màn hình | Luồng, trạng thái trống / đang tải / lỗi, bản điện thoại | `docs/thiet-ke/DAC-TA-MAN-HINH.md` |
+| UX/UI | Quy ước giao diện | Màu, chữ, nút, khoảng cách, thông báo | `docs/thiet-ke/DAC-TA-MAN-HINH.md` |
+| Backend | Thiết kế dữ liệu | Bảng, trường, ràng buộc, quan hệ | `docs/thiet-ke/THIET-KE-DU-LIEU.md` |
+| Backend | Dữ liệu mẫu (seed) | Tài khoản thử cho từng actor, menu, bàn | `prisma/seed.ts` |
+| QA | Kế hoạch test và test case | Mã TC, bước, dữ liệu, kết quả mong đợi | `docs/thiet-ke/KE-HOACH-TEST.md` |
+| QA | `BUGS.md` | Lỗi và vòng sửa | `BUGS.md` |
+| Security | Báo cáo bảo mật | Phân quyền, đăng nhập, dữ liệu nhạy cảm | `docs/phat-hanh/BAO-MAT.md` (chưa có) |
+| DevOps | Hướng dẫn triển khai | Môi trường, sao lưu, cách quay lại bản cũ | `docs/phat-hanh/TRIEN-KHAI.md` (chưa có) |
+| Tài liệu | Hướng dẫn sử dụng | Theo từng actor, có ảnh màn hình | `docs/phat-hanh/HUONG-DAN-SU-DUNG.md` (chưa có) |
+| Cả ba | `UAT.md` | Kịch bản và kết quả dùng thử | `UAT.md` (chưa có) |
 
 ## 3. Quy trình và cổng duyệt
 

@@ -46,7 +46,7 @@ Chủ dự án (Product Owner): Hoàng. Trả lời bằng tiếng Việt, dễ 
 
 ## Lệnh của dự án
 Điền ở Giai đoạn 0, lấy từ `package.json`, không đoán.
-- Cài đặt: `[cần điền]`
-- Chạy thử: `[cần điền]`
-- Chạy test: `[cần điền]`
-- Kiểm tra code (lint, type check): `[cần điền]`
+- Cài đặt: `npm install`
+- Chạy thử: `npm run dev`
+- Chạy test: `npm test`
+- Kiểm tra code (lint, type check): `npm run lint` và `npm run typecheck`
