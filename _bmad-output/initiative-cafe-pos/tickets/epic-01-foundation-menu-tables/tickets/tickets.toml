@@ -1,0 +1,54 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Khởi tạo Next.js 16 + Supabase Prisma 7 RLS, đăng nhập 4 vai trò và PIN 6 số"
+description = "Dựng khung ứng dụng Next.js 16 + Supabase PostgreSQL (RLS deny-all), xác thực phiên 4 vai trò, quản trị nhân sự phân cấp và xác thực PIN 6 số chống thử sai."
+verify = "Chạy migration lên Supabase kiểm tra RLS deny-all, seed Owner + 4 vai trò, đăng nhập từng vai trò xác nhận chặn 403 đúng quyền và thử sai PIN 5 lần bị khóa 5 phút."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06", "E01-REQ-07"]
+okrs = ["OKR-4"]
+invariants = ["INV-4", "INV-5"]
+context = [
+  "_bmad-output/initiative-cafe-pos/arch-spine-cafe-pos/arch-spine-cafe-pos.md",
+  "_bmad-output/initiative-cafe-pos/prd-cafe-pos/prd-cafe-pos.md"
+]
+after = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Quản trị thực đơn VND, kích cỡ, topping và bật-tắt hết món tức thì"
+description = "Chủ quán và Quản lý thêm/sửa/ngừng bán (Archived) danh mục, đồ uống VND, kích cỡ, topping và bật-tắt trạng thái hết món phát sự kiện đồng bộ."
+verify = "Tạo danh mục và món có Size M/L + Topping trên /admin/menu, lưu giá nguyên VND, chuyển món sang Archived và bật tắt hết món tức thì."
+covers = ["E01-REQ-08", "E01-REQ-09", "E01-REQ-10"]
+okrs = ["OKR-1"]
+invariants = ["INV-2", "INV-3"]
+context = [
+  "_bmad-output/initiative-cafe-pos/arch-spine-cafe-pos/arch-spine-cafe-pos.md",
+  "_bmad-output/initiative-cafe-pos/prd-cafe-pos/prd-cafe-pos.md"
+]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Quản trị khu vực và sơ đồ 20 bàn theo trạng thái"
+description = "Chủ quán và Quản lý quản trị khu vực và sơ đồ 20 bàn tông nâu-kem; hệ thống chặn vô hiệu hóa bàn đang có khách."
+verify = "Mở sơ đồ thấy đủ 20 bàn chia 3 khu vực trên 390px và 1280px, thêm/sửa bàn trống thành công và thử tắt bàn OCCUPIED bị chặn với mã lỗi."
+covers = ["E01-REQ-11", "E01-REQ-12"]
+okrs = ["OKR-1"]
+invariants = ["INV-5"]
+context = [
+  "_bmad-output/initiative-cafe-pos/arch-spine-cafe-pos/arch-spine-cafe-pos.md",
+  "_bmad-output/initiative-cafe-pos/prd-cafe-pos/prd-cafe-pos.md"
+]
+after = [1, 2]
+hitl = false
+risk = "medium"
+refine = true

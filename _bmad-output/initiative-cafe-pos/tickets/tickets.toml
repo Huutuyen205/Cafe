@@ -1,0 +1,41 @@
+[[epic]]
+id = 1
+slug = "epic-01-foundation-menu-tables"
+title = "Nền tảng Next.js + Supabase RLS, 4 vai trò, Thực đơn & 20 bàn"
+description = "Hệ thống chạy trên 1 app Next.js + Supabase PostgreSQL (RLS deny-all) với 4 vai trò, PIN 6 số, thực đơn VND và sơ đồ 20 bàn tông nâu cà phê & kem."
+covers = ["CAP-1"]
+okrs = ["OKR-1", "OKR-4"]
+after = []
+
+[[epic]]
+id = 2
+slug = "epic-02-pos-payment"
+title = "Bán hàng POS, Tách/Gộp bàn & Thanh toán 80mm"
+description = "Thu ngân lên đơn Pay-First/Pay-Later, tách/chuyển/gộp bàn, giảm giá/hủy có duyệt PIN, thu Tiền mặt/VietQR/Thẻ và in bill 80mm."
+covers = ["CAP-2"]
+okrs = ["OKR-1", "OKR-3", "OKR-4"]
+after = [{ epic = 1, needs = "tài khoản 4 vai trò, PIN 6 số, thực đơn VND và sơ đồ 20 bàn" }]
+
+[[epic]]
+id = 3
+slug = "epic-03-kds-sync"
+title = "Quầy pha chế KDS & Đồng bộ thời gian thực"
+description = "Pha chế nhận phiếu FIFO trên KDS nền tối trong <= 2 giây, cập nhật Chờ/Đang làm/Xong về POS và báo hết món 1 chạm."
+covers = ["CAP-3"]
+okrs = ["OKR-2"]
+after = [
+  { epic = 1, needs = "tài khoản Pha chế và trạng thái còn/hết món" },
+  { epic = 2, needs = "đơn hàng đã gửi pha chế từ POS" }
+]
+
+[[epic]]
+id = 4
+slug = "epic-04-shift-reports"
+title = "Quản lý ca, Chốt ca mù & Báo cáo kiểm soát"
+description = "Mở ca, chốt ca mù bàn giao bàn mở sang ca kế tiếp, báo cáo doanh thu ngày/ca/phương thức, món bán chạy, đơn hủy và AuditLog."
+covers = ["CAP-4", "CAP-5"]
+okrs = ["OKR-3", "OKR-4"]
+after = [
+  { epic = 1, needs = "phân quyền Chủ quán/Quản lý/Thu ngân" },
+  { epic = 2, needs = "bản ghi Order, Payment và AuditLog" }
+]

@@ -1,0 +1,26 @@
+# Dependencies & Build
+node_modules/
+.next/
+out/
+dist/
+coverage/
+tsconfig.tsbuildinfo
+
+# Environment & Local Secrets
+.env
+.env.*
+!.env.example
+
+# Generated Prisma Client
+src/generated/
+
+# Tests & Artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

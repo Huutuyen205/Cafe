@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  /* === WARM COFFEE & CREAM PALETTE (Light Mode: Login, POS, Admin) === */
+  --color-bg-canvas: #FAF6F0;
+  --color-surface-card: #FFFDF9;
+  --color-surface-subtle: #F2EAE0;
+  --color-surface-disabled: #E6DDD2;
+  --color-border-subtle: #E5D8C9;
+  --color-border-strong: #C7B4A0;
+
+  --color-text-primary: #261812;
+  --color-text-secondary: #644E42;
+  --color-text-muted: #857065;
+  --color-focus-ring: #4A2C20;
+
+  /* === BRAND: ESPRESSO BROWN & CARAMEL AMBER === */
+  --color-brand-primary: #4A2C20;
+  --color-brand-primary-hover: #361E15;
+  --color-brand-primary-fg: #FFFDF9;
+  --color-brand-accent: #B4652A;
+  --color-brand-accent-subtle: #FCEBD9;
+  --color-brand-accent-text: #7C3F13;
+
+  /* === STATUS TOKENS (WCAG AA) === */
+  --color-status-success: #1E6B43;
+  --color-status-success-subtle: #E3F5EC;
+  --color-status-success-text: #14532D;
+
+  --color-status-warning: #B45309;
+  --color-status-warning-subtle: #FEF3C7;
+  --color-status-warning-text: #78350F;
+
+  --color-status-danger: #B91C1C;
+  --color-status-danger-subtle: #FEE2E2;
+  --color-status-danger-text: #7F1D1D;
+
+  /* === KDS HIGH-CONTRAST DARK SURFACE (WCAG AAA) === */
+  --color-kds-bg-canvas: #161210;
+  --color-kds-surface-card: #221C19;
+  --color-kds-surface-header: #2D2520;
+  --color-kds-border-subtle: #3F342E;
+  --color-kds-text-primary: #FAF6F0;
+  --color-kds-text-secondary: #D6C8BE;
+
+  --font-sans: "Be Vietnam Pro", Inter, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+  --shadow-modal: 0 16px 40px rgba(38, 24, 18, 0.22);
+  --color-overlay: rgba(38, 24, 18, 0.55);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
