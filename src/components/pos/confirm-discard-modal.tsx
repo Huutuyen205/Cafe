@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { formatDropVietQrConfirmCopy } from '@/modules/orders/pos-edit-rules';
 import { useModalFocus } from './use-modal-focus';
 
 export type ConfirmModalVariant =
@@ -12,6 +13,7 @@ export function ConfirmDiscardModal({
   variant = 'discard_draft',
   itemCount,
   orderCode,
+  hasDiscount = false,
   targetLabel,
   closedOrderLabel,
   busy,
@@ -22,6 +24,7 @@ export function ConfirmDiscardModal({
   variant?: ConfirmModalVariant;
   itemCount: number;
   orderCode: string | null;
+  hasDiscount?: boolean;
   targetLabel: string;
   closedOrderLabel?: string;
   busy: boolean;
@@ -58,9 +61,11 @@ export function ConfirmDiscardModal({
         ? 'Ở lại xem đơn cũ'
         : 'Giữ giỏ cũ';
 
+  const dropVietQrCopy = formatDropVietQrConfirmCopy({ hasDiscount });
+
   const confirmLabel =
     variant === 'drop_vietqr_to_pay_later'
-      ? 'Bỏ mã và chuyển sang Trả sau'
+      ? dropVietQrCopy.confirmLabel
       : variant === 'discard_closed_order_add_items'
         ? 'Bỏ món nháp và tạo đơn mới'
         : 'Bỏ giỏ cũ và chuyển';
@@ -103,8 +108,13 @@ export function ConfirmDiscardModal({
           {variant === 'drop_vietqr_to_pay_later' ? (
             <>
               <p>
-                Chuyển sang <strong>Trả sau</strong> chỉ bỏ mã VietQR đã giữ{' '}
-                {orderCode ? <span className="font-mono font-bold">{orderCode}</span> : null}.
+                {dropVietQrCopy.summary}
+                {orderCode ? (
+                  <>
+                    {' '}
+                    Mã giữ chỗ: <span className="font-mono font-bold">{orderCode}</span>.
+                  </>
+                ) : null}
               </p>
               <p style={{ color: 'var(--color-text-secondary)' }}>
                 Toàn bộ {itemCount > 0 ? <strong>{itemCount} món trong giỏ</strong> : 'các món trong giỏ'}{' '}

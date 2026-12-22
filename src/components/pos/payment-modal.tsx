@@ -1,7 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { computeAutoSecondRowAmount } from '@/modules/orders/pos-state';
+import {
+  buildApprovalScopeKey,
+  filterEligibleApprovers,
+  validatePinFormat,
+  type ApproverDto,
+} from '@/modules/orders/pos-edit-rules';
+import {
+  computeAutoSecondRowAmount,
+  evaluateVietQrDisplay,
+  reconcilePaymentRowsForNewTotal,
+  type EditablePaymentRowState,
+} from '@/modules/orders/pos-state';
 import {
   PAYMENT_METHOD_LABELS,
   QUICK_CASH_DENOMINATIONS,
@@ -12,21 +23,20 @@ import {
   type PaymentDraftRow,
   type PaymentMethod,
   type PendingSubmission,
+  type PosDraftDiscount,
 } from '@/modules/orders/pos-utils';
 import type { PaymentInput } from '@/modules/orders/schemas';
 import type { StoreDto } from '@/modules/store/schemas';
 import { isValidVietQrConfig } from '@/modules/store/vietqr';
+import { PinApprovalFields } from './pin-approval-fields';
+import { UncertainPinRetryBox } from './uncertain-pin-retry-box';
 import { useModalFocus } from './use-modal-focus';
+import { useScopedPin } from './use-scoped-pin';
 import { VietQrCard } from './vietqr-card';
 
 const ALL_METHODS: readonly PaymentMethod[] = ['CASH', 'VIETQR', 'CARD'];
 
-interface EditablePaymentRow {
-  method: PaymentMethod;
-  amountRaw: string;
-  receivedRaw: string;
-  reference: string;
-}
+type EditablePaymentRow = EditablePaymentRowState;
 
 function makeInitialRows(total: number): EditablePaymentRow[] {
   if (total <= 0) return [];
@@ -40,10 +50,32 @@ function makeInitialRows(total: number): EditablePaymentRow[] {
   ];
 }
 
+export interface PaymentConfirmApproval {
+  approverId: string;
+  approverName: string;
+  pin: string;
+  requireOwner: boolean;
+}
+
 export function PaymentModal({
   mode,
+  itemsFingerprint = '',
+  subtotal,
   total,
   totalLabel,
+  draftDiscount,
+  draftDiscountAmount = 0,
+  onOpenDraftDiscount,
+  onRemoveDraftDiscount,
+  needsDiscountPin = false,
+  discountRequireOwner = false,
+  approvers = [],
+  approversLoading = false,
+  approversError = null,
+  onReloadApprovers,
+  pinError = null,
+  pinResetSeq = 0,
+  remainingLockSeconds = 0,
   orderCode,
   reservingCode,
   reserveError,
@@ -51,15 +83,34 @@ export function PaymentModal({
   store,
   submitting,
   uncertainSubmission,
+  showUncertainPinBox = false,
+  storageWarning = null,
   errorMessage,
   priceChangedNotice,
+  paused = false,
   onClose,
   onConfirmPayment,
   onRetryUncertain,
+  onCancelUncertain,
 }: {
   mode: 'PAY_FIRST' | 'PAY_LATER';
+  itemsFingerprint?: string;
+  subtotal?: number;
   total: number;
   totalLabel: string;
+  draftDiscount?: PosDraftDiscount | null;
+  draftDiscountAmount?: number;
+  onOpenDraftDiscount?: () => void;
+  onRemoveDraftDiscount?: () => void;
+  needsDiscountPin?: boolean;
+  discountRequireOwner?: boolean;
+  approvers?: readonly ApproverDto[];
+  approversLoading?: boolean;
+  approversError?: string | null;
+  onReloadApprovers?: () => void;
+  pinError?: string | null;
+  pinResetSeq?: number;
+  remainingLockSeconds?: number;
   orderCode: string | null;
   reservingCode: boolean;
   reserveError: string | null;
@@ -67,19 +118,89 @@ export function PaymentModal({
   store: StoreDto | null;
   submitting: boolean;
   uncertainSubmission: PendingSubmission | null;
+  showUncertainPinBox?: boolean;
+  storageWarning?: string | null;
   errorMessage: string | null;
   priceChangedNotice: string | null;
+  paused?: boolean;
   onClose: () => void;
-  onConfirmPayment: (payments: PaymentInput[]) => void;
-  onRetryUncertain: () => void;
+  onConfirmPayment: (payments: PaymentInput[], approval?: PaymentConfirmApproval) => void;
+  onRetryUncertain: (pin?: string) => void;
+  onCancelUncertain?: () => void;
 }) {
-  const [rows, setRows] = useState<EditablePaymentRow[]>(() => makeInitialRows(total));
-  const [secondRowManuallyEdited, setSecondRowManuallyEdited] = useState(false);
+  const [rowsState, setRowsState] = useState<{
+    forTotal: number;
+    rows: EditablePaymentRow[];
+    secondRowManuallyEdited: boolean;
+  }>(() => ({
+    forTotal: total,
+    rows: makeInitialRows(total),
+    secondRowManuallyEdited: false,
+  }));
+  const [approverId, setApproverId] = useState('');
+
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const hasVietQrConfig = isValidVietQrConfig(store?.vietQr);
   const locked = submitting || uncertainSubmission !== null;
 
-  useModalFocus(dialogRef);
+  useModalFocus(dialogRef, { active: !paused });
+
+  // BUG-037: Bind PIN strictly to exact PAY_FIRST cart, prices, discount, approver & visibility/overlay
+  const pinScopeKey = buildApprovalScopeKey({
+    kind: 'pay_first_discount',
+    itemsFingerprint,
+    subtotal: subtotal ?? total + draftDiscountAmount,
+    total,
+    discountType: draftDiscount?.type ?? null,
+    discountValue: draftDiscount?.value ?? null,
+    reason: draftDiscount?.reason ?? '',
+    requireOwner: discountRequireOwner,
+    approverId,
+    visible: mode === 'PAY_FIRST' && needsDiscountPin && !uncertainSubmission,
+    paused,
+  });
+  const { pin, setPin, clearPin } = useScopedPin({ scopeKey: pinScopeKey, resetSeq: pinResetSeq });
+
+  // BUG-041 & Rule 5: Reconcile rows synchronously when total changes while PaymentModal is open
+  // (updates single row OR auto-suggested split row, drops VIETQR when remaining is 0).
+  const { rows, secondRowManuallyEdited } = useMemo(() => {
+    if (locked || rowsState.forTotal === total) {
+      return {
+        rows: rowsState.rows,
+        secondRowManuallyEdited: rowsState.secondRowManuallyEdited,
+      };
+    }
+    return reconcilePaymentRowsForNewTotal({
+      rows: rowsState.rows,
+      nextTotal: total,
+      secondRowManuallyEdited: rowsState.secondRowManuallyEdited,
+    });
+  }, [locked, rowsState, total]);
+
+  const setRows = (
+    updater:
+      | EditablePaymentRow[]
+      | ((prev: EditablePaymentRow[]) => EditablePaymentRow[]),
+    nextSecondEdited?: boolean,
+  ) => {
+    setRowsState((prevState) => {
+      const reconciled =
+        !locked && prevState.forTotal !== total
+          ? reconcilePaymentRowsForNewTotal({
+              rows: prevState.rows,
+              nextTotal: total,
+              secondRowManuallyEdited: prevState.secondRowManuallyEdited,
+            })
+          : { rows: prevState.rows, secondRowManuallyEdited: prevState.secondRowManuallyEdited };
+      const nextRows = typeof updater === 'function' ? updater(reconciled.rows) : updater;
+      return {
+        forTotal: total,
+        rows: nextRows,
+        secondRowManuallyEdited:
+          nextSecondEdited !== undefined ? nextSecondEdited : reconciled.secondRowManuallyEdited,
+      };
+    });
+  };
 
   const draftRows: PaymentDraftRow[] = useMemo(
     () =>
@@ -101,13 +222,19 @@ export function PaymentModal({
     [draftRows, hasVietQrConfig, total],
   );
 
+  const vietQrDisplay = useMemo(
+    () => evaluateVietQrDisplay({ total, rows: draftRows, hasVietQrConfig }),
+    [draftRows, hasVietQrConfig, total],
+  );
+
   const vietQrRow = draftRows.find((r) => r.method === 'VIETQR') ?? null;
 
-  // Automatically reserve an ORD code when CASHIER selects VietQR for a new PAY_FIRST order
+  // Automatically reserve an ORD code when CASHIER selects valid VietQR for a new PAY_FIRST order
   useEffect(() => {
     if (
       mode === 'PAY_FIRST' &&
       vietQrRow &&
+      vietQrDisplay.visible &&
       hasVietQrConfig &&
       !orderCode &&
       !reservingCode &&
@@ -116,9 +243,20 @@ export function PaymentModal({
     ) {
       onRequestReserveCode();
     }
-  }, [hasVietQrConfig, locked, mode, onRequestReserveCode, orderCode, reserveError, reservingCode, vietQrRow]);
+  }, [
+    hasVietQrConfig,
+    locked,
+    mode,
+    onRequestReserveCode,
+    orderCode,
+    reserveError,
+    reservingCode,
+    vietQrDisplay.visible,
+    vietQrRow,
+  ]);
 
   useEffect(() => {
+    if (paused) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !locked) {
         onClose();
@@ -126,19 +264,28 @@ export function PaymentModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [locked, onClose]);
+  }, [locked, onClose, paused]);
+
+  const eligibleApprovers = useMemo(
+    () => filterEligibleApprovers(approvers, discountRequireOwner),
+    [approvers, discountRequireOwner],
+  );
+  const selectedApprover = eligibleApprovers.find((a) => a.id === approverId) ?? null;
+  const pinValidation = useMemo(() => validatePinFormat(pin), [pin]);
 
   const switchSingleMethod = (method: PaymentMethod) => {
     if (locked || total <= 0) return;
-    setSecondRowManuallyEdited(false);
-    setRows([
-      {
-        method,
-        amountRaw: String(total),
-        receivedRaw: method === 'CASH' ? String(total) : '',
-        reference: '',
-      },
-    ]);
+    setRows(
+      [
+        {
+          method,
+          amountRaw: String(total),
+          receivedRaw: method === 'CASH' ? String(total) : '',
+          reference: '',
+        },
+      ],
+      false,
+    );
   };
 
   const usedMethods = new Set(rows.map((r) => r.method));
@@ -149,24 +296,23 @@ export function PaymentModal({
     const nextMethod = ALL_METHODS.find((m) => !usedMethods.has(m));
     if (!nextMethod) return;
     const suggested = getSuggestedAmountForAddedRow(total, draftRows);
-    if (rows.length === 1) {
-      setSecondRowManuallyEdited(false);
-    }
-    setRows((prev) => [
-      ...prev,
-      {
-        method: nextMethod,
-        amountRaw: suggested > 0 ? String(suggested) : '',
-        receivedRaw: nextMethod === 'CASH' && suggested > 0 ? String(suggested) : '',
-        reference: '',
-      },
-    ]);
+    setRows(
+      (prev) => [
+        ...prev,
+        {
+          method: nextMethod,
+          amountRaw: suggested > 0 ? String(suggested) : '',
+          receivedRaw: nextMethod === 'CASH' && suggested > 0 ? String(suggested) : '',
+          reference: '',
+        },
+      ],
+      rows.length === 1 ? false : undefined,
+    );
   };
 
   const handleRemoveRow = (index: number) => {
     if (locked || rows.length <= 1) return;
-    setSecondRowManuallyEdited(false);
-    setRows((prev) => prev.filter((_, i) => i !== index));
+    setRows((prev) => prev.filter((_, i) => i !== index), false);
   };
 
   const updateRow = (index: number, patch: Partial<EditablePaymentRow>) => {
@@ -176,52 +322,76 @@ export function PaymentModal({
 
   const handleRowAmountChange = (index: number, digits: string) => {
     if (locked) return;
-    if (index === 1) {
-      setSecondRowManuallyEdited(true);
-    }
-    setRows((prev) => {
-      const autoSecond = computeAutoSecondRowAmount({
-        total,
-        rowCount: prev.length,
-        editedIndex: index,
-        newFirstRowAmountRaw: digits,
-        secondRowManuallyEdited,
-      });
-      return prev.map((row, i) => {
-        if (i === index) {
-          const shouldSyncReceived = row.method === 'CASH' && row.receivedRaw === row.amountRaw;
-          return {
-            ...row,
-            amountRaw: digits,
-            ...(shouldSyncReceived ? { receivedRaw: digits } : {}),
-          };
-        }
-        if (i === 1 && autoSecond !== null) {
-          const shouldSyncSecondReceived =
-            row.method === 'CASH' && (row.receivedRaw === row.amountRaw || row.receivedRaw === '');
-          return {
-            ...row,
-            amountRaw: autoSecond,
-            ...(shouldSyncSecondReceived ? { receivedRaw: autoSecond } : {}),
-          };
-        }
-        return row;
-      });
-    });
+    const nextSecondEdited = index === 1 ? true : secondRowManuallyEdited;
+    setRows(
+      (prev) => {
+        const autoSecond = computeAutoSecondRowAmount({
+          total,
+          rowCount: prev.length,
+          editedIndex: index,
+          newFirstRowAmountRaw: digits,
+          secondRowManuallyEdited: nextSecondEdited,
+        });
+        return prev.map((row, i) => {
+          if (i === index) {
+            const shouldSyncReceived = row.method === 'CASH' && row.receivedRaw === row.amountRaw;
+            return {
+              ...row,
+              amountRaw: digits,
+              ...(shouldSyncReceived ? { receivedRaw: digits } : {}),
+            };
+          }
+          if (i === 1 && autoSecond !== null) {
+            const shouldSyncSecondReceived =
+              row.method === 'CASH' && (row.receivedRaw === row.amountRaw || row.receivedRaw === '');
+            return {
+              ...row,
+              amountRaw: autoSecond,
+              ...(shouldSyncSecondReceived ? { receivedRaw: autoSecond } : {}),
+            };
+          }
+          return row;
+        });
+      },
+      nextSecondEdited,
+    );
   };
 
   const resetRowsToCurrentTotal = () => {
     if (locked) return;
-    setSecondRowManuallyEdited(false);
-    setRows(makeInitialRows(total));
+    setRows(makeInitialRows(total), false);
   };
 
   const vietQrMissingCode = Boolean(vietQrRow && hasVietQrConfig && !orderCode);
+  const pinSatisfied =
+    !needsDiscountPin ||
+    (remainingLockSeconds === 0 && selectedApprover !== null && pinValidation.valid);
+
   const canConfirm =
     !locked &&
     validation.valid &&
     !vietQrMissingCode &&
-    !reservingCode;
+    !reservingCode &&
+    pinSatisfied;
+
+  const handleConfirmClick = () => {
+    if (!canConfirm) return;
+    const submittedPin = pin;
+    if (needsDiscountPin) {
+      clearPin();
+    }
+    onConfirmPayment(
+      validation.payload,
+      needsDiscountPin && selectedApprover
+        ? {
+            approverId: selectedApprover.id,
+            approverName: selectedApprover.fullName,
+            pin: submittedPin,
+            requireOwner: discountRequireOwner,
+          }
+        : undefined,
+    );
+  };
 
   return (
     <div
@@ -245,7 +415,7 @@ export function PaymentModal({
           className="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--color-border-subtle)' }}
         >
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[18px] font-bold">
               {mode === 'PAY_FIRST' ? 'Thu tiền & Gửi pha chế' : 'Thu tiền đơn hàng'}
             </h2>
@@ -264,7 +434,7 @@ export function PaymentModal({
             disabled={locked}
             onClick={onClose}
             aria-label="Đóng hộp thoại thanh toán"
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border text-[18px] font-bold cursor-pointer disabled:opacity-40"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border text-[18px] font-bold cursor-pointer disabled:opacity-40 shrink-0"
             style={{ borderColor: 'var(--color-border-strong)' }}
           >
             ×
@@ -275,41 +445,119 @@ export function PaymentModal({
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {/* Total summary banner */}
           <div
-            className="rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-2xl border p-4 space-y-2.5"
             style={{
               backgroundColor: 'var(--color-surface-subtle)',
               borderColor: 'var(--color-border-subtle)',
             }}
           >
-            <div>
-              <div className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--color-text-secondary)' }}>
-                {totalLabel}
-              </div>
-              <div className="text-[24px] font-bold tabular-nums">{formatVnd(total)}</div>
-            </div>
-            {total > 0 && (
-              <div className="text-right text-[13px] tabular-nums">
-                <div>
-                  Đã phân bổ: <span className="font-bold">{formatVnd(validation.allocated)}</span>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
                 <div
-                  className="font-bold"
-                  style={{
-                    color:
-                      validation.remaining === 0
-                        ? 'var(--color-status-success-text)'
-                        : 'var(--color-status-danger-text)',
-                  }}
+                  className="text-[12px] font-bold uppercase tracking-wide"
+                  style={{ color: 'var(--color-text-secondary)' }}
                 >
-                  {validation.remaining === 0
-                    ? 'Khớp tổng đơn'
-                    : validation.remaining > 0
-                      ? `Còn thiếu ${formatVnd(validation.remaining)}`
-                      : `Vượt quá ${formatVnd(Math.abs(validation.remaining))}`}
+                  {totalLabel}
+                </div>
+                <div className="text-[24px] font-bold tabular-nums">{formatVnd(total)}</div>
+              </div>
+              {total > 0 && (
+                <div className="text-right text-[13px] tabular-nums">
+                  <div>
+                    Đã phân bổ: <span className="font-bold">{formatVnd(validation.allocated)}</span>
+                  </div>
+                  <div
+                    className="font-bold"
+                    style={{
+                      color:
+                        validation.remaining === 0
+                          ? 'var(--color-status-success-text)'
+                          : 'var(--color-status-danger-text)',
+                    }}
+                  >
+                    {validation.remaining === 0
+                      ? 'Khớp tổng đơn'
+                      : validation.remaining > 0
+                        ? `Còn thiếu ${formatVnd(validation.remaining)}`
+                        : `Vượt quá ${formatVnd(Math.abs(validation.remaining))}`}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* PAY_FIRST draft discount summary & live change/remove controls */}
+            {mode === 'PAY_FIRST' && (onOpenDraftDiscount || draftDiscount) && (
+              <div
+                className="pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                style={{ borderColor: 'var(--color-border-strong)' }}
+              >
+                {draftDiscount ? (
+                  <div className="min-w-0 tabular-nums">
+                    <span style={{ color: 'var(--color-text-secondary)' }}>
+                      Tạm tính {formatVnd(subtotal ?? total + draftDiscountAmount)} ·{' '}
+                    </span>
+                    <span className="font-bold" style={{ color: 'var(--color-status-danger-text)' }}>
+                      Giảm -{formatVnd(draftDiscountAmount)}
+                      {draftDiscount.type === 'PERCENT' ? ` (${draftDiscount.value}%)` : ''}
+                    </span>
+                    <span className="block text-[11px] truncate" style={{ color: 'var(--color-text-secondary)' }}>
+                      Lý do: {draftDiscount.reason}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-[12px]" style={{ color: 'var(--color-text-secondary)' }}>
+                    Chưa áp dụng giảm giá cho đơn trả trước này.
+                  </span>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {onOpenDraftDiscount && (
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={onOpenDraftDiscount}
+                      className="min-h-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        backgroundColor: 'var(--color-surface-card)',
+                        borderColor: 'var(--color-border-strong)',
+                      }}
+                    >
+                      {draftDiscount ? 'Đổi giảm giá' : '+ Giảm giá'}
+                    </button>
+                  )}
+                  {draftDiscount && onRemoveDraftDiscount && (
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={onRemoveDraftDiscount}
+                      className="min-h-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        backgroundColor: 'var(--color-surface-card)',
+                        borderColor: 'var(--color-status-danger)',
+                        color: 'var(--color-status-danger-text)',
+                      }}
+                    >
+                      Gỡ giảm
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </div>
+
+          {storageWarning && (
+            <div
+              role="alert"
+              className="rounded-xl border p-3.5 text-[13px] font-semibold"
+              style={{
+                backgroundColor: 'var(--color-status-warning-subtle)',
+                borderColor: 'var(--color-status-warning)',
+                color: 'var(--color-status-warning-text)',
+              }}
+            >
+              {storageWarning}
+            </div>
+          )}
 
           {priceChangedNotice && (
             <div
@@ -369,10 +617,23 @@ export function PaymentModal({
                   chưa trước khi thu lại.
                 </p>
               )}
+              {uncertainSubmission.requiresPinReentry && showUncertainPinBox && onCancelUncertain && (
+                <UncertainPinRetryBox
+                  submission={uncertainSubmission}
+                  approvers={approvers}
+                  submitting={submitting}
+                  pinError={pinError}
+                  pinResetSeq={pinResetSeq}
+                  paused={paused}
+                  remainingLockSeconds={remainingLockSeconds}
+                  onSubmitWithPin={(retryPin) => onRetryUncertain(retryPin)}
+                  onCancelConfirmedUncommitted={onCancelUncertain}
+                />
+              )}
             </div>
           )}
 
-          {errorMessage && !uncertainSubmission && (
+          {errorMessage && !uncertainSubmission && !pinError && (
             <div
               role="alert"
               className="rounded-xl border p-3.5 text-[13px] font-semibold"
@@ -446,10 +707,37 @@ export function PaymentModal({
                 color: 'var(--color-status-success-text)',
               }}
             >
-              Tổng đơn bằng 0 đ. Bấm xác nhận để hoàn tất thanh toán mà không cần ghi khoản thu.
+              Tổng đơn bằng 0 đ (giảm 100%). Không cần khoản thanh toán (mảng thanh toán rỗng) — bấm
+              xác nhận để hoàn tất đơn.
             </div>
           ) : (
             <div className="space-y-3">
+              {rows.length > 1 && validation.remaining !== 0 && !locked && (
+                <div
+                  className="rounded-xl border p-3 text-[12.5px] flex flex-wrap items-center justify-between gap-2"
+                  style={{
+                    backgroundColor: 'var(--color-status-warning-subtle)',
+                    borderColor: 'var(--color-status-warning)',
+                    color: 'var(--color-status-warning-text)',
+                  }}
+                >
+                  <span className="font-semibold">
+                    Tổng các khoản trả kết hợp chưa khớp tổng cần thu ({formatVnd(total)}).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetRowsToCurrentTotal}
+                    className="min-h-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-status-warning)',
+                    }}
+                  >
+                    Đặt lại theo tổng mới
+                  </button>
+                </div>
+              )}
+
               {rows.map((row, index) => {
                 const parsedAmount = parseVndDigits(row.amountRaw) ?? 0;
                 const parsedReceived = parseVndDigits(row.receivedRaw);
@@ -552,7 +840,10 @@ export function PaymentModal({
                             borderColor: 'var(--color-border-strong)',
                           }}
                         />
-                        <div className="text-[12px] tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+                        <div
+                          className="text-[12px] tabular-nums"
+                          style={{ color: 'var(--color-text-secondary)' }}
+                        >
                           = {formatVnd(parsedAmount)}
                         </div>
                       </div>
@@ -585,7 +876,10 @@ export function PaymentModal({
                                 : 'var(--color-border-strong)',
                             }}
                           />
-                          <div className="text-[12px] tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+                          <div
+                            className="text-[12px] tabular-nums"
+                            style={{ color: 'var(--color-text-secondary)' }}
+                          >
                             = {parsedReceived !== null ? formatVnd(parsedReceived) : 'Chưa nhập'}
                           </div>
                         </div>
@@ -678,22 +972,62 @@ export function PaymentModal({
                       </div>
                     )}
 
-                    {/* VietQR live card */}
-                    {row.method === 'VIETQR' && (
-                      <VietQrCard
-                        store={store}
-                        amount={parsedAmount}
-                        orderCode={orderCode}
-                        reservingCode={reservingCode}
-                        reserveError={reserveError}
-                        onRetryReserve={mode === 'PAY_FIRST' ? onRequestReserveCode : undefined}
-                        isPayFirst={mode === 'PAY_FIRST'}
-                      />
-                    )}
+                    {/* VietQR live card — BUG-041: hide QR whenever payments mismatch or any row is invalid */}
+                    {row.method === 'VIETQR' &&
+                      (vietQrDisplay.visible ? (
+                        <VietQrCard
+                          store={store}
+                          amount={parsedAmount}
+                          orderCode={orderCode}
+                          reservingCode={reservingCode}
+                          reserveError={reserveError}
+                          onRetryReserve={mode === 'PAY_FIRST' ? onRequestReserveCode : undefined}
+                          isPayFirst={mode === 'PAY_FIRST'}
+                        />
+                      ) : (
+                        <div
+                          role="alert"
+                          data-vietqr-hidden="true"
+                          className="rounded-xl border p-3.5 text-[13px] space-y-1"
+                          style={{
+                            backgroundColor: 'var(--color-status-warning-subtle)',
+                            borderColor: 'var(--color-status-warning)',
+                            color: 'var(--color-status-warning-text)',
+                          }}
+                        >
+                          <p className="font-bold">
+                            Đã tạm ẩn mã VietQR để tránh khách quét sai số tiền.
+                          </p>
+                          <p>
+                            {vietQrDisplay.reason ||
+                              `Vui lòng điều chỉnh các khoản thanh toán khớp đúng tổng phải thu (${formatVnd(total)}) và điền đủ thông tin hợp lệ để hiện mã chuyển khoản.`}
+                          </p>
+                        </div>
+                      ))}
                   </div>
                 );
               })}
             </div>
+          )}
+
+          {/* Rule 5: PAY_FIRST discount PIN approval right inside PaymentModal */}
+          {mode === 'PAY_FIRST' && needsDiscountPin && !uncertainSubmission && onReloadApprovers && (
+            <PinApprovalFields
+              approvers={approvers}
+              approversLoading={approversLoading}
+              approversError={approversError}
+              onReloadApprovers={onReloadApprovers}
+              requireOwner={discountRequireOwner}
+              approverId={approverId}
+              onApproverChange={setApproverId}
+              pin={pin}
+              onPinChange={setPin}
+              disabled={locked}
+              pinError={pinError}
+              remainingLockSeconds={remainingLockSeconds}
+              helperText="PIN chỉ gửi kèm lúc tạo đơn. Nếu PIN bị từ chối, giỏ hàng, mã VietQR và các khoản thu đã nhập vẫn được giữ nguyên."
+              idPrefix="pay-discount-pin"
+            />
           )}
 
           {!validation.valid && validation.errors.length > 0 && !uncertainSubmission && (
@@ -735,32 +1069,32 @@ export function PaymentModal({
           </button>
 
           {uncertainSubmission ? (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onRetryUncertain}
-              className="min-h-[52px] px-6 rounded-xl text-[15px] font-bold cursor-pointer disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--color-status-danger)',
-                color: '#FFFFFF',
-              }}
-            >
-              {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
-            </button>
+            !uncertainSubmission.requiresPinReentry && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => onRetryUncertain()}
+                className="min-h-[52px] px-6 rounded-xl text-[15px] font-bold cursor-pointer disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--color-status-danger)',
+                  color: '#FFFFFF',
+                }}
+              >
+                {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
+              </button>
+            )
           ) : (
             <button
               type="button"
               disabled={!canConfirm}
-              onClick={() => onConfirmPayment(validation.payload)}
+              onClick={handleConfirmClick}
               className="min-h-[52px] px-6 rounded-xl text-[15px] font-bold tabular-nums cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--color-brand-primary)',
                 color: 'var(--color-brand-primary-fg)',
               }}
             >
-              {submitting
-                ? 'Đang xử lý...'
-                : `Xác nhận thu tiền — ${formatVnd(total)}`}
+              {submitting ? 'Đang xử lý...' : `Xác nhận thu tiền — ${formatVnd(total)}`}
             </button>
           )}
         </div>

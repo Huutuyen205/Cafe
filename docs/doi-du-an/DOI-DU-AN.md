@@ -11,11 +11,11 @@ Trạng thái: Bản đề xuất, chờ Hoàng duyệt.
 | 3 | Business Analyst | Claude | Codex | Cần suy luận, tìm mâu thuẫn trong yêu cầu |
 | 4 | Architect / Tech Lead | Claude | Codex | Quyết định ảnh hưởng toàn hệ thống |
 | 5 | UX/UI Designer | Antigravity | Claude | Có trình duyệt để xem trực tiếp kết quả |
-| 6 | Frontend | Antigravity | Codex | Liền mạch với phần thiết kế |
-| 7 | Backend / Database | Codex | Claude | Tập trung code, API, dữ liệu |
-| 8 | QA Lead / Tester | Codex | Antigravity | Viết test tự động. Phần Codex tự code thì Antigravity test |
-| 9 | Security | Claude | Antigravity | Độc lập với người viết backend |
-| 10 | DevOps | Codex | Claude | Làm việc nhiều với lệnh và cấu hình |
+| 6 | Frontend | Antigravity | Claude | Liền mạch với phần thiết kế |
+| 7 | Backend / Database | Claude | Codex khi cần, Antigravity kiểm | Theo phân công của Hoàng ngày 22/12/2026 |
+| 8 | QA Lead / Tester | Claude | Antigravity | Claude viết test tự động. Antigravity thử trình duyệt và kiểm phần Claude làm |
+| 9 | Security | Claude | Codex, Antigravity | Claude nay cũng viết backend nên phần này phải có review độc lập |
+| 10 | DevOps | Claude | Codex khi cần | Làm việc nhiều với lệnh và cấu hình |
 | 11 | Tài liệu hướng dẫn | Antigravity | Claude | Đã làm giao diện nên nắm rõ thao tác |
 | 12 | Người dùng thử (UAT) | Cả ba, đổi vai | Hoàng | Mỗi AI phát hiện một kiểu lỗi khác nhau |
 
@@ -62,9 +62,9 @@ Tại mỗi cổng, Claude báo cáo: đã xong gì, chưa xong gì, rủi ro, O
 ### Vòng lặp của Giai đoạn 3 (cho từng chức năng)
 1. BA rà yêu cầu, chốt tiêu chí nghiệm thu
 2. QA viết test case trước khi code
-3. Backend làm dữ liệu, API và unit test. Claude review
-4. Frontend làm màn hình theo hợp đồng API. Codex review
-5. Tester chạy test. Phần backend do Antigravity test, phần giao diện do Codex test
+3. Backend làm dữ liệu, API và unit test. Phần Claude làm do Antigravity kiểm, Codex review độc lập khi liên quan tiền, quyền hoặc khóa dữ liệu
+4. Frontend làm màn hình theo hợp đồng API. Claude review
+5. Tester chạy test. Phần backend do Antigravity test, phần giao diện do Claude test
 6. Sửa lỗi theo mục 6
 7. Cập nhật RTM, commit, dừng ở G3
 
@@ -115,7 +115,7 @@ Tại mỗi cổng, Claude báo cáo: đã xong gì, chưa xong gì, rủi ro, O
 | 2 | AI vừa kiểm tra | AI còn lại |
 | 3 | AI còn lại | Hoàng |
 
-Thứ tự xoay: Claude → Codex → Antigravity → Claude.
+Thứ tự xoay: Claude → Antigravity → Claude. Codex không sửa mã, chỉ cho ý kiến độc lập khi Claude gọi.
 Trạng thái: `Mới → Đang sửa → Chờ kiểm tra → Đóng`, hoặc `Mở lại`.
 
 ## 7. Họp

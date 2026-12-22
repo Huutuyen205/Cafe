@@ -6,6 +6,9 @@ import type { FloorDto } from '@/modules/floor/schemas';
 import {
   findTableInFloor,
   parseVndDigits,
+  validatePaymentDrafts,
+  type PaymentDraftRow,
+  type PaymentMethod,
   type PendingSubmission,
   type PosPersistedDraft,
 } from '@/modules/orders/pos-utils';
@@ -55,25 +58,50 @@ export interface CurrentPosContextSummary {
 }
 
 /**
- * BUG-024 & DEC-030:
+ * BUG-024, DEC-030 & T-023:
  * Decides whether to keep or clear pendingSubmission after an HTTP error response.
- * - 401 on retry of an already-uncertain submission MUST keep pendingSubmission as 'uncertain'
- *   so re-login preserves the exact idempotencyKey and payload.
- * - 401 on the very first attempt happened before command execution -> safe to clear lock.
- * - 403 preserves pendingSubmission while re-verifying role (only clears if role truly lost).
+ * - 401 PIN_INVALID is NOT session expiry -> stays in dialog ('pin_error').
+ * - 403 APPROVAL_REQUIRED / APPROVER_ROLE_INSUFFICIENT / APPROVER_LOCKED_OR_NO_PIN / APPROVER_NOT_FOUND
+ *   is NOT POS role revocation -> stays in dialog ('approval_error').
+ * - 429 PIN_LOCKED -> stays in dialog with lockout countdown ('pin_locked').
+ * - 400 VALIDATION_ERROR on a PIN-less replay probe -> server confirmed first attempt did NOT commit,
+ *   keeps pendingSubmission as 'uncertain' with requiresPinReentry=true so user re-enters PIN
+ *   with the exact same idempotencyKey and approverId.
+ * - True 401 on retry of an already-uncertain submission MUST keep pendingSubmission as 'uncertain'.
+ * - True 403 preserves pendingSubmission while re-verifying role (only clears if role truly lost).
  * - 5xx / network / timeout always keeps pendingSubmission as 'uncertain'.
  * - Business 4xx (400, 404, 409) clears pendingSubmission per DEC-030.
  */
 export function resolveSubmissionHttpError(params: {
   status: number;
+  errorCode?: string | null;
+  errorMessage?: string | null;
   wasPreviouslyUncertain: boolean;
+  sentWithoutPin?: boolean;
   submission: PendingSubmission;
 }): {
-  action: 'unauthorized' | 'forbidden' | 'uncertain' | 'rejected';
+  action:
+    | 'unauthorized'
+    | 'forbidden'
+    | 'uncertain'
+    | 'rejected'
+    | 'pin_error'
+    | 'approval_error'
+    | 'pin_locked'
+    | 'pin_reentry_required';
   nextPendingSubmission: PendingSubmission | null;
 } {
-  const { status, wasPreviouslyUncertain, submission } = params;
+  const { status, errorCode, wasPreviouslyUncertain, sentWithoutPin, submission } = params;
   const keptUncertain: PendingSubmission = { ...submission, status: 'uncertain' };
+
+  if (status === 401 && errorCode === 'PIN_INVALID') {
+    return {
+      action: 'pin_error',
+      nextPendingSubmission: wasPreviouslyUncertain
+        ? { ...keptUncertain, requiresPinReentry: true }
+        : null,
+    };
+  }
 
   if (status === 401) {
     return {
@@ -82,10 +110,43 @@ export function resolveSubmissionHttpError(params: {
     };
   }
 
+  if (
+    status === 403 &&
+    (errorCode === 'APPROVAL_REQUIRED' ||
+      errorCode === 'APPROVER_ROLE_INSUFFICIENT' ||
+      errorCode === 'APPROVER_LOCKED_OR_NO_PIN' ||
+      errorCode === 'APPROVER_NOT_FOUND')
+  ) {
+    return {
+      action: 'approval_error',
+      nextPendingSubmission: null,
+    };
+  }
+
   if (status === 403) {
     return {
       action: 'forbidden',
       nextPendingSubmission: wasPreviouslyUncertain ? keptUncertain : null,
+    };
+  }
+
+  if (status === 429 && errorCode === 'PIN_LOCKED') {
+    return {
+      action: 'pin_locked',
+      nextPendingSubmission: wasPreviouslyUncertain
+        ? { ...keptUncertain, requiresPinReentry: true }
+        : null,
+    };
+  }
+
+  // BUG-039: Structural check (no message prose matching). On a PIN-less replay probe
+  // (`sentWithoutPin=true`), server checks idempotency BEFORE PIN validation, so any
+  // 400 VALIDATION_ERROR proves the first command was NOT committed and requires PIN re-entry.
+  // When PIN WAS sent (`sentWithoutPin=false`), 400 falls through to 'rejected'.
+  if (status === 400 && sentWithoutPin && errorCode === 'VALIDATION_ERROR') {
+    return {
+      action: 'pin_reentry_required',
+      nextPendingSubmission: { ...keptUncertain, requiresPinReentry: true },
     };
   }
 
@@ -487,4 +548,239 @@ export function evaluateMenuItemSelection(params: {
     return params.draftItemCount > 0 ? 'confirm_discard_closed_add_items' : 'start_new_from_closed';
   }
   return 'allow';
+}
+
+/**
+ * T-023 Rule 6:
+ * Discount, void item, void order, transfer, split and merge on an open order are blocked
+ * while unsent add-items exist in the draft, or when no shift is open, or while locked.
+ */
+export function canRunOpenOrderEdit(params: {
+  mode: PosOrderModeState;
+  draftItemCount: number;
+  hasOpenShift: boolean;
+  locked: boolean;
+}): { allowed: true } | { allowed: false; reason: string } {
+  if (params.locked) {
+    return { allowed: false, reason: 'Đang xử lý yêu cầu trước đó.' };
+  }
+  if (!params.hasOpenShift) {
+    return { allowed: false, reason: 'Chưa mở ca làm việc.' };
+  }
+  if (params.mode.kind !== 'linked_open') {
+    return { allowed: false, reason: 'Chỉ áp dụng cho đơn đang mở.' };
+  }
+  if (params.draftItemCount > 0) {
+    return {
+      allowed: false,
+      reason:
+        'Đơn đang có món gọi thêm chưa gửi — hãy gửi thêm món hoặc xóa nháp trước khi giảm giá, hủy hoặc chuyển/tách/gộp bàn.',
+    };
+  }
+  return { allowed: true };
+}
+
+/**
+ * T-023 Rule 8 (BUG-025 / BUG-027 protection):
+ * Slow GET /orders/:id responses MUST NOT overwrite a newer mutation or a switched order context.
+ */
+export function shouldApplyFetchedOrder(params: {
+  startEpoch: number;
+  currentEpoch: number;
+  targetOrderId: string;
+  currentLinkedOrderId: string | null;
+  currentOrder: OrderDto | null;
+  fetchedOrder: OrderDto;
+}): boolean {
+  if (params.startEpoch !== params.currentEpoch) return false;
+  if (params.currentLinkedOrderId !== params.targetOrderId) return false;
+  if (params.fetchedOrder.id !== params.targetOrderId) return false;
+  if (
+    params.currentOrder &&
+    params.currentOrder.id === params.fetchedOrder.id &&
+    params.fetchedOrder.version < params.currentOrder.version
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * BUG-040:
+ * Decides whether `executeSubmission` may send a request when persisting `pendingSubmission` failed.
+ * - New submission (`!wasPreviouslyUncertain`) + `!persisted`: MUST BLOCK (do NOT call server),
+ *   restore pre-submit state and instruct user to free browser storage or reload.
+ * - Retrying an already-uncertain submission (`wasPreviouslyUncertain`) + `!persisted`:
+ *   ALLOW sending (key already lives in memory), with a strong warning not to close/reload page.
+ */
+export function decideSubmissionPersistence(params: {
+  wasPreviouslyUncertain: boolean;
+  persisted: boolean;
+}): {
+  allowSend: boolean;
+  blockMessage: string | null;
+  retryWarning: string | null;
+} {
+  if (params.persisted) {
+    return { allowSend: true, blockMessage: null, retryWarning: null };
+  }
+  if (!params.wasPreviouslyUncertain) {
+    return {
+      allowSend: false,
+      blockMessage:
+        'Không lưu được khóa chống trùng vào bộ nhớ trình duyệt nên chưa gửi yêu cầu lên máy chủ. Vui lòng giải phóng bộ nhớ trình duyệt hoặc tải lại trang rồi thử lại.',
+      retryWarning: null,
+    };
+  }
+  return {
+    allowSend: true,
+    blockMessage: null,
+    retryWarning:
+      'Không lưu được trạng thái vào bộ nhớ trình duyệt — hệ thống vẫn đang gửi lại bằng khóa đang giữ trong bộ nhớ. Tuyệt đối không đóng hoặc tải lại trang cho tới khi có kết quả.',
+  };
+}
+
+// === BUG-041: Combined payment rebalancing & safe VietQR display ===
+
+export interface EditablePaymentRowState {
+  method: PaymentMethod;
+  amountRaw: string;
+  receivedRaw: string;
+  reference: string;
+}
+
+/**
+ * BUG-041:
+ * Reconciles payment rows when `total` changes (e.g. discount applied/edited/removed or catalog price changed):
+ * - Total = 0 -> empty rows (`payments: []`).
+ * - 1 row -> updates that row's amount (and Cash receivedAmount) to `nextTotal`.
+ * - 2 rows where row 2 is still auto-suggested (`!secondRowManuallyEdited`):
+ *   keeps user-edited row 1 intact and updates row 2 to `remaining = max(0, nextTotal - row1)`.
+ *   If row 2 is VIETQR and `remaining === 0`, drops the VIETQR row.
+ * - Manually edited split or 3 rows -> preserves user input (VietQR hides automatically when mismatched).
+ */
+export function reconcilePaymentRowsForNewTotal(params: {
+  rows: readonly EditablePaymentRowState[];
+  nextTotal: number;
+  secondRowManuallyEdited: boolean;
+}): {
+  rows: EditablePaymentRowState[];
+  secondRowManuallyEdited: boolean;
+} {
+  const { rows, nextTotal, secondRowManuallyEdited } = params;
+  if (nextTotal <= 0) {
+    return { rows: [], secondRowManuallyEdited: false };
+  }
+  if (rows.length === 0) {
+    return {
+      rows: [
+        {
+          method: 'CASH',
+          amountRaw: String(nextTotal),
+          receivedRaw: String(nextTotal),
+          reference: '',
+        },
+      ],
+      secondRowManuallyEdited: false,
+    };
+  }
+  if (rows.length === 1) {
+    const only = rows[0]!;
+    return {
+      rows: [
+        {
+          ...only,
+          amountRaw: String(nextTotal),
+          receivedRaw: only.method === 'CASH' ? String(nextTotal) : only.receivedRaw,
+        },
+      ],
+      secondRowManuallyEdited: false,
+    };
+  }
+  if (rows.length === 2 && !secondRowManuallyEdited) {
+    const first = rows[0]!;
+    const second = rows[1]!;
+    const firstAmount = parseVndDigits(first.amountRaw) ?? 0;
+    const remaining = Math.max(0, nextTotal - firstAmount);
+    if (remaining === 0 && second.method === 'VIETQR') {
+      return {
+        rows: [first],
+        secondRowManuallyEdited: false,
+      };
+    }
+    const nextSecond: EditablePaymentRowState = {
+      ...second,
+      amountRaw: String(remaining),
+      ...(second.method === 'CASH' ? { receivedRaw: String(remaining) } : {}),
+    };
+    return {
+      rows: [first, nextSecond],
+      secondRowManuallyEdited: false,
+    };
+  }
+  return {
+    rows: [...rows],
+    secondRowManuallyEdited,
+  };
+}
+
+/**
+ * BUG-041:
+ * VietQR code MUST ONLY be displayed when total payments match `total` AND every row is valid
+ * (preventing customers from scanning a stale/overpaid QR amount).
+ */
+export function evaluateVietQrDisplay(params: {
+  total: number;
+  rows: readonly PaymentDraftRow[];
+  hasVietQrConfig: boolean;
+}): { visible: boolean; reason: string | null } {
+  const check = validatePaymentDrafts(params.total, params.rows, params.hasVietQrConfig);
+  if (check.valid) {
+    return { visible: true, reason: null };
+  }
+  return {
+    visible: false,
+    reason:
+      check.errors[0] ||
+      'Tổng các khoản thanh toán chưa khớp tổng phải thu hoặc có khoản chưa hợp lệ.',
+  };
+}
+
+// === BUG-044: Single UncertainPinRetryBox host selection ===
+
+export type UncertainPinHost =
+  | 'payment_modal'
+  | 'discount_modal'
+  | 'void_modal'
+  | 'mobile_panel'
+  | 'desktop_panel'
+  | 'none';
+
+export function selectUncertainPinHost(params: {
+  uncertainKind: PendingSubmission['kind'] | null;
+  requiresPinReentry: boolean;
+  paymentModalOpen: boolean;
+  discountModalOpen: boolean;
+  voidModalOpen: boolean;
+  mobileCartOpen: boolean;
+}): UncertainPinHost {
+  if (!params.uncertainKind || !params.requiresPinReentry) {
+    return 'none';
+  }
+  if (params.paymentModalOpen && params.uncertainKind === 'create') {
+    return 'payment_modal';
+  }
+  if (params.discountModalOpen && params.uncertainKind === 'discount') {
+    return 'discount_modal';
+  }
+  if (
+    params.voidModalOpen &&
+    (params.uncertainKind === 'void_item' || params.uncertainKind === 'void_order')
+  ) {
+    return 'void_modal';
+  }
+  if (params.mobileCartOpen) {
+    return 'mobile_panel';
+  }
+  return 'desktop_panel';
 }

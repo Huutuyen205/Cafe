@@ -34,3 +34,12 @@ T-020 xong. Codex làm, Claude review và thử thêm các ca tranh chấp, Anti
 T-021 xong. Antigravity làm màn hình POS, thu tiền, VietQR và hóa đơn. Codex và Claude review, tìm và xử lý BUG-024 đến BUG-035. Codex sửa BUG-027 ở vòng 2 và BUG-035, Claude đọc lại mã, Antigravity kiểm trình duyệt 6/6 mục đạt. Lượt kiểm tra đủ cuối, sau lần sửa mã cuối: lint, typecheck, 49/49 đơn vị, 55/55 tích hợp, build 29/29 trang. Chưa thử máy in 80mm thật. Ở 390px mới kiểm lại hai lỗi cuối, không lặp lại mọi luồng. Chuyển sang T-022, Codex làm, Claude review, Antigravity kiểm tra. Đề bài theo DEC-033 và DEC-034.
 
 T-022 xong. Codex làm API giảm giá, hủy, chuyển, tách, gộp. Claude đọc toàn bộ mã, không thấy lỗi, chốt DEC-035 và DEC-036. Antigravity kiểm HTTP với 4 vai và trình duyệt, 7/7 mục đạt, 10/10 lượt gộp chéo và 10/10 lượt tách đồng thời không lỗi 500. Kiểm tra đủ: lint, typecheck, build, 49/49 đơn vị, 70/70 tích hợp. Lỗi chữ BUG-036 giao cùng T-023. Khóa PIN sau 5 lần sai mới có test tự động, chưa thử trên ứng dụng chạy thật. T-030 cần hiện món hủy của đơn đã gộp, T-040 cần thử đua chốt ca của TC-042. Chuyển sang T-023, Antigravity làm, Codex review và kiểm, Claude đọc phần tiền và quyền.
+
+## Đổi phân công theo lệnh Hoàng ngày 22/12/2026
+
+Claude tiếp tục là trưởng nhóm và làm chính backend, database, API, sửa lỗi, test tự động. Codex nghỉ, chỉ review độc lập khi Claude gọi. Antigravity giữ giao diện, thử trình duyệt, tài liệu và việc đang dở T-023. Chi tiết ở DEC-037, DEC-038 và TASKS.md. Mỗi lúc vẫn chỉ một AI sửa mã, người làm không tự duyệt. Hiện Antigravity đang sửa BUG-037 đến BUG-044, Claude sẽ kiểm lại rồi commit. Sau đó Claude làm T-030.
+
+## T-023 xong ngày 23/12/2026
+
+Antigravity sửa BUG-037 đến BUG-044, báo đã tái hiện trước và thử lại sau trên trình duyệt ở 1280px, bốn lỗi ở 390px. Claude đọc độc lập các hàm quy tắc, hook PIN, luồng gửi lệnh, hộp thu tiền và rà các điểm sửa còn lại, rồi tự chạy `node .local-db/check-nhanh.mjs`: mã thoát 0, 81/81 test đơn vị, 70/70 test tích hợp, build 29/29. Đóng tám lỗi.
+Chưa thử: khóa PIN 5 phút trên trình duyệt thật (để ở UAT), máy in 80mm thật, BUG-040 trên trình duyệt chỉ thử lệnh tạo đơn, tám lệnh khác dùng chung một hàm gửi. Việc tiếp theo: Claude làm T-030.

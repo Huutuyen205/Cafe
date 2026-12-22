@@ -40,6 +40,8 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-034 | 2026-12-22 | Hủy món đang pha hoặc đã pha xong | Chặn / cho hủy có duyệt | Cho hủy khi đơn chưa thu, đủ lý do và người duyệt | INV-4 áp dụng cho mọi món đã gửi, không loại trừ trạng thái pha | Claude (Assumption) |
 | DEC-035 | 2026-12-22 | Giảm 100% khi tạm tính lẻ dưới 500 đ (ví dụ 1.200 đ) | Ép về 0 / giữ công thức làm tròn 1.000 đ | Giữ công thức BR-02, còn lại 200 đ. Muốn miễn phí hẳn thì giảm theo số tiền bằng tạm tính, cần chủ quán duyệt. Giá chẵn 500 đ hoặc 1.000 đ không bị ảnh hưởng | Không đổi yêu cầu đã duyệt và ràng buộc database | Claude (Assumption) |
 | DEC-036 | 2026-12-22 | Dòng đã hủy của đơn nguồn khi gộp | Chuyển sang đơn đích / giữ ở nguồn | Giữ ở đơn nguồn MERGED, chỉ chuyển dòng còn hiệu lực. T-030 phải hiện món hủy này đủ 10 phút, T-040 đọc nhật ký hủy kể cả nguồn MERGED | Báo cáo hủy không mất và không trùng | Codex đề xuất, Claude đồng ý (Assumption) |
+| DEC-037 | 2026-12-22 | Phân công đội | Codex triển khai backend / Claude triển khai | Claude giữ trưởng nhóm và làm chính backend, database, API, sửa lỗi, test tự động, DevOps. Codex nghỉ, chỉ review độc lập khi cần, không review phần mình đã làm. Antigravity giữ giao diện, thử trình duyệt, tài liệu | Lệnh trực tiếp, áp dụng cho việc tiếp theo, không làm lại việc đã xong | Hoàng |
+| DEC-038 | 2026-12-22 | Vai Codex trong UAT 3 vòng sau DEC-037 | Bỏ khỏi UAT / vẫn đóng vai người dùng | Vẫn đóng vai người dùng và góp ý ở cuộc họp, không sửa lỗi | Hoàng giữ quy trình còn lại, UAT là kiểm tra độc lập chứ không phải triển khai | Claude (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

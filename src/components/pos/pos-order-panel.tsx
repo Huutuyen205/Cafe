@@ -1,16 +1,28 @@
 'use client';
 
-import type { PosOrderModeState } from '@/modules/orders/pos-state';
+import {
+  computeDraftPayableTotal,
+  hasOrderDiscount,
+  type ApproverDto,
+} from '@/modules/orders/pos-edit-rules';
+import {
+  canRunOpenOrderEdit,
+  type PosOrderModeState,
+} from '@/modules/orders/pos-state';
 import {
   ORDER_ITEM_STATUS_LABELS,
   calculateProvisionalLineTotal,
   calculateProvisionalSubtotal,
   formatDateTimeVn,
+  formatOrderStatusVn,
   formatVnd,
   type PendingSubmission,
+  type PosDraftDiscount,
   type PosDraftItem,
 } from '@/modules/orders/pos-utils';
 import type { CreateOrderInput, OrderDto } from '@/modules/orders/schemas';
+import type { TableOperationTab } from './table-operation-modal';
+import { UncertainPinRetryBox } from './uncertain-pin-retry-box';
 
 export function PosOrderPanel({
   orderMode,
@@ -19,11 +31,18 @@ export function PosOrderPanel({
   paymentMode,
   selectedTableName,
   draftItems,
+  draftDiscount,
   unavailableLineIds,
   hasOpenShift,
   submitting,
   reloadingLinkedOrder,
   uncertainSubmission,
+  showUncertainPinBox = false,
+  uncertainPinError,
+  pinResetSeq = 0,
+  storageWarning = null,
+  approvers,
+  remainingLockSeconds,
   occupiedByOther,
   actionError,
   priceNotice,
@@ -31,6 +50,7 @@ export function PosOrderPanel({
   onSwitchPaymentMode,
   onOpenTablePicker,
   onOpenOccupiedByOtherOrder,
+  onOpenMergedTargetOrder,
   onReloadLinkedOrder,
   onStartNewOrder,
   onUpdateDraftQty,
@@ -39,7 +59,13 @@ export function PosOrderPanel({
   onSubmitPayLater,
   onSubmitAddItems,
   onOpenPayment,
+  onOpenDiscount,
+  onRemoveDiscount,
+  onOpenVoidItem,
+  onOpenVoidOrder,
+  onOpenTableOperation,
   onRetryUncertain,
+  onCancelUncertain,
   onOpenReceipt,
 }: {
   orderMode: PosOrderModeState;
@@ -48,11 +74,18 @@ export function PosOrderPanel({
   paymentMode: CreateOrderInput['paymentMode'];
   selectedTableName: string | null;
   draftItems: readonly PosDraftItem[];
+  draftDiscount: PosDraftDiscount | null;
   unavailableLineIds: ReadonlySet<string>;
   hasOpenShift: boolean;
   submitting: boolean;
   reloadingLinkedOrder: boolean;
   uncertainSubmission: PendingSubmission | null;
+  showUncertainPinBox?: boolean;
+  uncertainPinError: string | null;
+  pinResetSeq?: number;
+  storageWarning?: string | null;
+  approvers: readonly ApproverDto[];
+  remainingLockSeconds: number;
   occupiedByOther: {
     tableId: string;
     tableName: string;
@@ -65,6 +98,7 @@ export function PosOrderPanel({
   onSwitchPaymentMode: (next: CreateOrderInput['paymentMode']) => void;
   onOpenTablePicker: () => void;
   onOpenOccupiedByOtherOrder: (orderId: string) => void;
+  onOpenMergedTargetOrder: (targetOrderId: string) => void;
   onReloadLinkedOrder: () => void;
   onStartNewOrder: () => void;
   onUpdateDraftQty: (draftLineId: string, delta: number) => void;
@@ -73,14 +107,33 @@ export function PosOrderPanel({
   onSubmitPayLater: () => void;
   onSubmitAddItems: () => void;
   onOpenPayment: () => void;
-  onRetryUncertain: () => void;
+  onOpenDiscount: () => void;
+  onRemoveDiscount: () => void;
+  onOpenVoidItem: (item: OrderDto['items'][number]) => void;
+  onOpenVoidOrder: () => void;
+  onOpenTableOperation: (tab: TableOperationTab) => void;
+  onRetryUncertain: (pin?: string) => void;
+  onCancelUncertain: () => void;
   onOpenReceipt: (order: OrderDto) => void;
 }) {
   const locked = submitting || uncertainSubmission !== null;
   const draftSubtotal = calculateProvisionalSubtotal(draftItems);
+  const draftPayable = computeDraftPayableTotal(draftSubtotal, paymentMode === 'PAY_FIRST' ? draftDiscount : null);
   const draftCount = draftItems.reduce((s, l) => s + l.quantity, 0);
   const isExistingOpen = orderMode.kind === 'linked_open';
   const isExistingClosed = orderMode.kind === 'linked_closed';
+  const openEditGuard = canRunOpenOrderEdit({
+    mode: orderMode,
+    draftItemCount: draftItems.length,
+    hasOpenShift,
+    locked,
+  });
+  const canEditOpenOrder = openEditGuard.allowed;
+  const isDineInPayLaterOpen =
+    isExistingOpen &&
+    activeOrder !== null &&
+    activeOrder.serviceType === 'DINE_IN' &&
+    activeOrder.paymentMode === 'PAY_LATER';
 
   // BUG-034: Dedicated panel when linkedOrderId exists but activeOrder is not yet loaded / failed.
   // NEVER render as a new draft order or allow PAY_FIRST / PAY_LATER / table switching.
@@ -137,20 +190,37 @@ export function PosOrderPanel({
               }}
             >
               <p className="font-bold">
-                Chưa rõ kết quả lần gửi trước — thao tác đang tạm khóa để tránh trùng đơn.
+                Chưa rõ kết quả lần gửi trước
+                {uncertainSubmission.summaryLabel ? ` (${uncertainSubmission.summaryLabel})` : ''} —
+                thao tác đang tạm khóa để tránh trùng lặp.
               </p>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={onRetryUncertain}
-                className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--color-status-danger)',
-                  color: '#FFFFFF',
-                }}
-              >
-                {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
-              </button>
+              {uncertainSubmission.requiresPinReentry ? (
+                showUncertainPinBox ? (
+                  <UncertainPinRetryBox
+                    submission={uncertainSubmission}
+                    approvers={approvers}
+                    submitting={submitting}
+                    pinError={uncertainPinError}
+                    pinResetSeq={pinResetSeq}
+                    remainingLockSeconds={remainingLockSeconds}
+                    onSubmitWithPin={(pin) => onRetryUncertain(pin)}
+                    onCancelConfirmedUncommitted={onCancelUncertain}
+                  />
+                ) : null
+              ) : (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => onRetryUncertain()}
+                  className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--color-status-danger)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
+                </button>
+              )}
             </div>
           )}
 
@@ -318,13 +388,7 @@ export function PosOrderPanel({
                             }
                     }
                   >
-                    {activeOrder.status === 'SUBMITTED'
-                      ? 'Đang phục vụ'
-                      : activeOrder.status === 'PAID'
-                        ? 'Đã thanh toán'
-                        : activeOrder.status === 'VOIDED'
-                          ? 'Đã hủy'
-                          : 'Đã gộp'}
+                    {formatOrderStatusVn(activeOrder.status)}
                   </span>
                 </div>
                 <div className="text-[12px] font-mono" style={{ color: 'var(--color-text-secondary)' }}>
@@ -497,7 +561,9 @@ export function PosOrderPanel({
             }}
           >
             <p className="font-bold">
-              Chưa rõ kết quả lần gửi trước — giỏ hàng và khoản thu đang tạm khóa để tránh trùng đơn.
+              Chưa rõ kết quả lần gửi trước
+              {uncertainSubmission.summaryLabel ? ` (${uncertainSubmission.summaryLabel})` : ''} —
+              giỏ hàng và thao tác đang tạm khóa để tránh trùng lặp.
             </p>
             {uncertainSubmission.hasVietQr && (
               <p className="font-bold">
@@ -506,18 +572,33 @@ export function PosOrderPanel({
                 thu lại.
               </p>
             )}
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onRetryUncertain}
-              className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--color-status-danger)',
-                color: '#FFFFFF',
-              }}
-            >
-              {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
-            </button>
+            {uncertainSubmission.requiresPinReentry ? (
+              showUncertainPinBox ? (
+                <UncertainPinRetryBox
+                  submission={uncertainSubmission}
+                  approvers={approvers}
+                  submitting={submitting}
+                  pinError={uncertainPinError}
+                  pinResetSeq={pinResetSeq}
+                  remainingLockSeconds={remainingLockSeconds}
+                  onSubmitWithPin={(pin) => onRetryUncertain(pin)}
+                  onCancelConfirmedUncommitted={onCancelUncertain}
+                />
+              ) : null
+            ) : (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => onRetryUncertain()}
+                className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--color-status-danger)',
+                  color: '#FFFFFF',
+                }}
+              >
+                {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
+              </button>
+            )}
           </div>
         )}
 
@@ -568,6 +649,20 @@ export function PosOrderPanel({
           </div>
         )}
 
+        {storageWarning && (
+          <div
+            role="alert"
+            className="rounded-xl border p-3 text-[13px] font-semibold"
+            style={{
+              backgroundColor: 'var(--color-status-warning-subtle)',
+              borderColor: 'var(--color-status-warning)',
+              color: 'var(--color-status-warning-text)',
+            }}
+          >
+            {storageWarning}
+          </div>
+        )}
+
         {priceNotice && (
           <div
             role="status"
@@ -596,6 +691,58 @@ export function PosOrderPanel({
           </div>
         )}
 
+        {/* Merged order invitation banner (Rule 8) */}
+        {isExistingClosed &&
+          activeOrder &&
+          activeOrder.status === 'MERGED' &&
+          activeOrder.mergedIntoOrderId && (
+            <div
+              role="status"
+              className="rounded-xl border p-3.5 text-[13px] space-y-2"
+              style={{
+                backgroundColor: 'var(--color-brand-accent-subtle)',
+                borderColor: 'var(--color-brand-accent)',
+                color: 'var(--color-brand-accent-text)',
+              }}
+            >
+              <p className="font-bold">
+                Đơn {activeOrder.code} đã được gộp sang đơn khác (Đã gộp).
+              </p>
+              <p>
+                {draftItems.length > 0
+                  ? `Bạn vẫn còn ${draftCount} món gọi thêm chưa gửi — hệ thống không tự chuyển để tránh mất nháp.`
+                  : 'Bạn có thể mở đơn đích sau khi gộp để xem toàn bộ món và thu tiền.'}
+              </p>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => onOpenMergedTargetOrder(activeOrder.mergedIntoOrderId!)}
+                className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--color-brand-primary)',
+                  color: 'var(--color-brand-primary-fg)',
+                }}
+              >
+                Mở đơn đích sau khi gộp
+              </button>
+            </div>
+          )}
+
+        {/* Voided order reason banner */}
+        {isExistingClosed && activeOrder && activeOrder.status === 'VOIDED' && activeOrder.voidReason && (
+          <div
+            role="status"
+            className="rounded-xl border p-3 text-[13px]"
+            style={{
+              backgroundColor: 'var(--color-status-danger-subtle)',
+              borderColor: 'var(--color-status-danger)',
+              color: 'var(--color-status-danger-text)',
+            }}
+          >
+            <strong>Đã hủy đơn</strong> · Lý do: {activeOrder.voidReason}
+          </div>
+        )}
+
         {/* Existing server items */}
         {activeOrder && (
           <div className="space-y-2">
@@ -604,7 +751,7 @@ export function PosOrderPanel({
                 Món đã gửi pha chế ({activeOrder.items.filter((i) => i.status !== 'VOIDED').reduce((s, i) => s + i.quantity, 0)})
               </h3>
               <span className="text-[12px] font-bold tabular-nums">
-                {formatVnd(activeOrder.total)}
+                {formatVnd(activeOrder.subtotal)}
               </span>
             </div>
 
@@ -614,11 +761,11 @@ export function PosOrderPanel({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-xl border p-2.5 space-y-1"
+                    className="rounded-xl border p-2.5 space-y-1.5"
                     style={{
                       backgroundColor: 'var(--color-bg-canvas)',
                       borderColor: 'var(--color-border-subtle)',
-                      opacity: isVoided ? 0.6 : 1,
+                      opacity: isVoided ? 0.65 : 1,
                     }}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -637,10 +784,15 @@ export function PosOrderPanel({
                             Ghi chú: {item.note}
                           </div>
                         )}
+                        {isVoided && item.voidReason && (
+                          <div className="text-[11.5px] font-semibold" style={{ color: 'var(--color-status-danger-text)' }}>
+                            Lý do hủy: {item.voidReason}
+                          </div>
+                        )}
                       </div>
 
                       <div className="text-right shrink-0 space-y-1">
-                        <div className="text-[13px] font-bold tabular-nums">
+                        <div className={`text-[13px] font-bold tabular-nums ${isVoided ? 'line-through' : ''}`}>
                           {formatVnd(item.lineTotal)}
                         </div>
                         <span
@@ -671,6 +823,24 @@ export function PosOrderPanel({
                         </span>
                       </div>
                     </div>
+
+                    {isExistingOpen && !isVoided && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!canEditOpenOrder}
+                          onClick={() => onOpenVoidItem(item)}
+                          className="min-h-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                          style={{
+                            backgroundColor: 'var(--color-surface-card)',
+                            borderColor: 'var(--color-status-danger)',
+                            color: 'var(--color-status-danger-text)',
+                          }}
+                        >
+                          Hủy món
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -837,20 +1007,74 @@ export function PosOrderPanel({
 
       {/* Sticky footer with totals and primary action */}
       <div
-        className="p-3.5 border-t space-y-3 shrink-0"
+        className="p-3.5 border-t space-y-2.5 shrink-0"
         style={{
           backgroundColor: 'var(--color-surface-subtle)',
           borderColor: 'var(--color-border-subtle)',
         }}
       >
         {activeOrder ? (
-          <div className="space-y-1 tabular-nums">
-            {activeOrder.discountAmount > 0 && (
-              <div className="flex justify-between text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>
-                <span>Giảm giá</span>
-                <span>-{formatVnd(activeOrder.discountAmount)}</span>
+          <div className="space-y-1.5 tabular-nums">
+            <div className="flex justify-between text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>
+              <span>Tạm tính</span>
+              <span className="font-semibold">{formatVnd(activeOrder.subtotal)}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+              <div className="min-w-0" style={{ color: 'var(--color-text-secondary)' }}>
+                {hasOrderDiscount(activeOrder) ? (
+                  <>
+                    <span>
+                      Giảm giá
+                      {activeOrder.discountType === 'PERCENT' && activeOrder.discountValue !== null
+                        ? ` (${activeOrder.discountValue}%)`
+                        : ''}
+                      :{' '}
+                    </span>
+                    <strong style={{ color: 'var(--color-status-danger-text)' }}>
+                      -{formatVnd(activeOrder.discountAmount)}
+                    </strong>
+                    {activeOrder.discountReason && (
+                      <span className="block text-[11px] truncate">
+                        Lý do: {activeOrder.discountReason}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span>Giảm giá: 0 đ</span>
+                )}
               </div>
-            )}
+              {isExistingOpen && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!canEditOpenOrder}
+                    onClick={onOpenDiscount}
+                    className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-border-strong)',
+                    }}
+                  >
+                    {hasOrderDiscount(activeOrder) ? 'Đổi giảm' : 'Giảm giá'}
+                  </button>
+                  {hasOrderDiscount(activeOrder) && (
+                    <button
+                      type="button"
+                      disabled={!canEditOpenOrder}
+                      onClick={onRemoveDiscount}
+                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        backgroundColor: 'var(--color-surface-card)',
+                        borderColor: 'var(--color-status-danger)',
+                        color: 'var(--color-status-danger-text)',
+                      }}
+                    >
+                      Gỡ
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="flex justify-between items-baseline">
               <span className="text-[13px] font-bold" style={{ color: 'var(--color-text-secondary)' }}>
                 Tổng đơn máy chủ
@@ -863,28 +1087,165 @@ export function PosOrderPanel({
                 <span>+{formatVnd(draftSubtotal)}</span>
               </div>
             )}
-            {isExistingOpen && draftItems.length > 0 && activeOrder.discountAmount > 0 && (
-              <p className="text-[11px]" style={{ color: 'var(--color-status-warning-text)' }}>
-                Lưu ý: khi gọi thêm món, giảm giá cũ trên đơn sẽ được gỡ theo BR-05.
+            {isExistingOpen && draftItems.length > 0 && hasOrderDiscount(activeOrder) && (
+              <p className="text-[11.5px] font-semibold" style={{ color: 'var(--color-status-warning-text)' }}>
+                Cảnh báo: khi gọi thêm món, giảm giá cũ trên đơn sẽ tự động bị gỡ để duyệt lại (BR-05).
+              </p>
+            )}
+            {isExistingOpen && draftItems.length > 0 && (
+              <p
+                role="status"
+                className="rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--color-status-warning-subtle)',
+                  color: 'var(--color-status-warning-text)',
+                }}
+              >
+                Đang có {draftCount} món gọi thêm chưa gửi — hãy gửi thêm món hoặc xóa nháp trước
+                khi giảm giá, hủy món/đơn hoặc chuyển/tách/gộp bàn.
               </p>
             )}
           </div>
         ) : (
-          <div className="space-y-0.5 tabular-nums">
+          <div className="space-y-1.5 tabular-nums">
+            <div className="flex justify-between text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>
+              <span>Tạm tính</span>
+              <span className="font-semibold">
+                {draftSubtotal !== null ? formatVnd(draftSubtotal) : 'Vượt giới hạn'}
+              </span>
+            </div>
+
+            {paymentMode === 'PAY_FIRST' && draftItems.length > 0 && draftSubtotal !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="min-w-0" style={{ color: 'var(--color-text-secondary)' }}>
+                  {draftDiscount ? (
+                    <>
+                      <span>
+                        Giảm giá
+                        {draftDiscount.type === 'PERCENT' ? ` (${draftDiscount.value}%)` : ''}:{' '}
+                      </span>
+                      <strong style={{ color: 'var(--color-status-danger-text)' }}>
+                        -{formatVnd(draftPayable.discountAmount)}
+                      </strong>
+                      <span className="block text-[11px] truncate">
+                        Lý do: {draftDiscount.reason}
+                      </span>
+                    </>
+                  ) : (
+                    <span>Giảm giá: 0 đ</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={locked || !hasOpenShift}
+                    onClick={onOpenDiscount}
+                    className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-border-strong)',
+                    }}
+                  >
+                    {draftDiscount ? 'Đổi giảm' : 'Giảm giá'}
+                  </button>
+                  {draftDiscount && (
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={onRemoveDiscount}
+                      className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[12px] font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        backgroundColor: 'var(--color-surface-card)',
+                        borderColor: 'var(--color-status-danger)',
+                        color: 'var(--color-status-danger-text)',
+                      }}
+                    >
+                      Gỡ
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-between items-baseline">
               <span className="text-[13px] font-bold" style={{ color: 'var(--color-text-secondary)' }}>
-                Tạm tính (chờ máy chủ xác nhận)
+                {paymentMode === 'PAY_FIRST' && draftDiscount
+                  ? 'Phải thu sau giảm (tạm tính)'
+                  : 'Tạm tính (chờ máy chủ xác nhận)'}
               </span>
               <span className="text-[22px] font-bold">
-                {draftSubtotal !== null ? formatVnd(draftSubtotal) : 'Vượt giới hạn'}
+                {draftPayable.payableTotal !== null
+                  ? formatVnd(draftPayable.payableTotal)
+                  : 'Vượt giới hạn'}
               </span>
             </div>
           </div>
         )}
 
+        {/* Secondary actions for open order: Transfer, Split, Merge, Void Order */}
+        {isExistingOpen && activeOrder && (
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Thao tác đơn đang mở">
+            {isDineInPayLaterOpen && (
+              <>
+                <button
+                  type="button"
+                  disabled={!canEditOpenOrder}
+                  onClick={() => onOpenTableOperation('transfer')}
+                  className="min-h-[44px] px-2.5 rounded-xl border text-[12.5px] font-bold cursor-pointer disabled:opacity-40"
+                  style={{
+                    backgroundColor: 'var(--color-surface-card)',
+                    borderColor: 'var(--color-border-strong)',
+                  }}
+                >
+                  Chuyển bàn
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEditOpenOrder}
+                  onClick={() => onOpenTableOperation('split')}
+                  className="min-h-[44px] px-2.5 rounded-xl border text-[12.5px] font-bold cursor-pointer disabled:opacity-40"
+                  style={{
+                    backgroundColor: 'var(--color-surface-card)',
+                    borderColor: 'var(--color-border-strong)',
+                  }}
+                >
+                  Tách bàn
+                </button>
+                <button
+                  type="button"
+                  disabled={!canEditOpenOrder}
+                  onClick={() => onOpenTableOperation('merge')}
+                  className="min-h-[44px] px-2.5 rounded-xl border text-[12.5px] font-bold cursor-pointer disabled:opacity-40"
+                  style={{
+                    backgroundColor: 'var(--color-surface-card)',
+                    borderColor: 'var(--color-border-strong)',
+                  }}
+                >
+                  Gộp bàn
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              disabled={!canEditOpenOrder}
+              onClick={onOpenVoidOrder}
+              className={`min-h-[44px] px-2.5 rounded-xl border text-[12.5px] font-bold cursor-pointer disabled:opacity-40 ${
+                isDineInPayLaterOpen ? '' : 'col-span-2'
+              }`}
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-status-danger)',
+                color: 'var(--color-status-danger-text)',
+              }}
+            >
+              Hủy đơn
+            </button>
+          </div>
+        )}
+
         {/* Primary CTA buttons */}
         {isExistingClosed && activeOrder ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {activeOrder.status === 'PAID' && (
               <button
                 type="button"
@@ -896,6 +1257,20 @@ export function PosOrderPanel({
                 }}
               >
                 Xem & In hóa đơn 80mm
+              </button>
+            )}
+            {activeOrder.status === 'MERGED' && activeOrder.mergedIntoOrderId && (
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => onOpenMergedTargetOrder(activeOrder.mergedIntoOrderId!)}
+                className="flex-1 min-h-[48px] px-4 rounded-xl text-[14px] font-bold cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--color-brand-primary)',
+                  color: 'var(--color-brand-primary-fg)',
+                }}
+              >
+                Mở đơn đích
               </button>
             )}
             <button
@@ -984,7 +1359,7 @@ export function PosOrderPanel({
           >
             {serviceType === 'DINE_IN' && !selectedTableName
               ? 'Chọn bàn trống để thu tiền'
-              : `Thu tiền & Gửi pha chế — ${draftSubtotal !== null ? formatVnd(draftSubtotal) : '—'}`}
+              : `Thu tiền & Gửi pha chế — ${draftPayable.payableTotal !== null ? formatVnd(draftPayable.payableTotal) : '—'}`}
           </button>
         )}
       </div>

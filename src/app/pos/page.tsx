@@ -17,30 +17,46 @@ import {
   reverifyRoleAfterForbidden,
 } from '@/components/floor/floor-utils';
 import { ConfirmDiscardModal } from '@/components/pos/confirm-discard-modal';
+import { DiscountModal } from '@/components/pos/discount-modal';
 import { ItemConfigModal } from '@/components/pos/item-config-modal';
 import { OpenShiftModal } from '@/components/pos/open-shift-modal';
 import { PaidOrdersDrawer } from '@/components/pos/paid-orders-drawer';
-import { PaymentModal } from '@/components/pos/payment-modal';
+import { PaymentModal, type PaymentConfirmApproval } from '@/components/pos/payment-modal';
 import { PosMenuPanel } from '@/components/pos/pos-menu-panel';
 import { PosOrderPanel } from '@/components/pos/pos-order-panel';
+import { RemoveDiscountModal } from '@/components/pos/remove-discount-modal';
+import { TableOperationModal } from '@/components/pos/table-operation-modal';
 import { TablePickerModal } from '@/components/pos/table-picker-modal';
 import { useModalFocus } from '@/components/pos/use-modal-focus';
+import { usePosEditActions, type PosEditActionsController } from '@/components/pos/use-pos-edit-actions';
+import { VoidModal } from '@/components/pos/void-modal';
 import { Receipt80mmSheet, ReceiptPreviewModal } from '@/components/print/receipt-80mm';
 import { ROLE_LABELS, type UserPublicDto, type UserRoleType } from '@/modules/auth/schemas';
 import type { CatalogDto, ItemDto } from '@/modules/catalog/schemas';
 import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
 import {
+  buildDraftItemsFingerprint,
+  buildWirePayloadForSubmission,
+  computeDraftPayableTotal,
+  formatExternalOrderStatusNotice,
+  getDiscountApprovalRequirement,
+  resolveApprovalErrorDisplay,
+} from '@/modules/orders/pos-edit-rules';
+import {
   buildPosUrlForContext,
   canOpenPaymentInMode,
   canRunNewDraftAction,
   checkOrderSwitch,
+  decideSubmissionPersistence,
   derivePosOrderMode,
   detectSelectedTableOccupiedByOther,
   evaluateContextSwitch,
   evaluateMenuItemSelection,
   planPosHydration,
   resolveSubmissionHttpError,
+  selectUncertainPinHost,
   shouldAcceptReservedCode,
+  shouldApplyFetchedOrder,
   shouldAutoOpenTableOrder,
   shouldClearPosDraftAfterForbidden,
   shouldClosePaymentModalForMode,
@@ -56,6 +72,7 @@ import {
   clearOtherUsersDrafts,
   countDraftItemQuantity,
   findTableInFloor,
+  formatOrderStatusVn,
   formatSignedVnd,
   formatVnd,
   getActiveSizes,
@@ -69,7 +86,9 @@ import {
   updateDraftItemQuantity,
   type PendingSubmission,
   type PosApiErrorBody,
+  type PosDraftDiscount,
   type PosDraftItem,
+  type SanitizedCreateOrderPayload,
 } from '@/modules/orders/pos-utils';
 import type {
   AddItemsInput,
@@ -95,6 +114,7 @@ type AccessState =
 interface ToastState {
   message: string;
   receiptOrder?: OrderDto;
+  action?: { label: string; onClick: () => void };
 }
 
 type PendingSwitchConfirmState =
@@ -112,6 +132,7 @@ type PendingSwitchConfirmState =
       kind: 'drop_vietqr_to_pay_later';
       orderCode: string;
       itemCount: number;
+      hasDiscount: boolean;
     }
   | {
       kind: 'discard_closed_order_add_items';
@@ -204,6 +225,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const [draftStartedAt, setDraftStartedAt] = useState<string | null>(null);
   const [orderCode, setOrderCode] = useState<string | null>(null);
   const [reserveCodeKey, setReserveCodeKey] = useState<string | null>(null);
+  const [draftDiscount, setDraftDiscount] = useState<PosDraftDiscount | null>(null);
   const [pendingSubmission, setPendingSubmission] = useState<PendingSubmission | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
 
@@ -211,6 +233,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const [unavailableLineIds, setUnavailableLineIds] = useState<Set<string>>(() => new Set());
   const [actionError, setActionError] = useState<string | null>(null);
   const [priceNotice, setPriceNotice] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Modals & Drawers
@@ -255,15 +278,24 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const mobileSheetRef = useRef<HTMLDivElement | null>(null);
 
   // Synchronized latest-value refs (updated in effects + eagerly in handlers)
+  const paymentModalContextRef = useRef<PaymentModalContextState>(null);
+
+  useEffect(() => {
+    paymentModalContextRef.current = paymentModalContext;
+  }, [paymentModalContext]);
+
   const activeOrderRef = useRef<OrderDto | null>(null);
   const linkedOrderIdRef = useRef<string | null>(null);
   const serviceTypeRef = useRef<CreateOrderInput['serviceType']>('TAKEAWAY');
   const paymentModeRef = useRef<CreateOrderInput['paymentMode']>('PAY_FIRST');
   const tableIdRef = useRef<string | null>(null);
   const draftItemsRef = useRef<PosDraftItem[]>([]);
+  const draftItemCountRef = useRef(0);
+  const draftDiscountRef = useRef<PosDraftDiscount | null>(null);
   const orderCodeRef = useRef<string | null>(null);
   const reserveCodeKeyRef = useRef<string | null>(null);
   const pendingSubmissionRef = useRef<PendingSubmission | null>(null);
+  const editActionsRef = useRef<PosEditActionsController | null>(null);
   const switchSequenceRef = useRef(0);
   const readSwitchSnapshot = useCallback(() => ({
     sequence: switchSequenceRef.current,
@@ -295,7 +327,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   }, [tableId]);
   useEffect(() => {
     draftItemsRef.current = draftItems;
+    draftItemCountRef.current = draftItems.length;
   }, [draftItems]);
+  useEffect(() => {
+    draftDiscountRef.current = draftDiscount;
+  }, [draftDiscount]);
   useEffect(() => {
     orderCodeRef.current = orderCode;
   }, [orderCode]);
@@ -346,32 +382,6 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     pendingSubmission?.status === 'uncertain' ? pendingSubmission : null;
   const locked = submitting || uncertainSubmission !== null;
 
-  const hasChildModalOverSheet = Boolean(
-    configModal ||
-      tablePickerOpen ||
-      paymentModalContext !== null ||
-      openShiftModalOpen ||
-      paidOrdersOpen ||
-      receiptModal ||
-      pendingSwitchConfirm ||
-      logoutWarningPending,
-  );
-
-  useModalFocus(mobileSheetRef, {
-    active: mobileCartOpen && !hasChildModalOverSheet,
-  });
-
-  useEffect(() => {
-    if (!mobileCartOpen || hasChildModalOverSheet) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !locked) {
-        setMobileCartOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hasChildModalOverSheet, locked, mobileCartOpen]);
-
   const showToast = useCallback((next: ToastState) => {
     setToast(next);
     if (toastTimerRef.current !== null) {
@@ -417,10 +427,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         draftStartedAt: string | null;
         orderCode: string | null;
         reserveCodeKey: string | null;
+        draftDiscount: PosDraftDiscount | null;
         pendingSubmission: PendingSubmission | null;
       }>,
-    ) => {
-      if (typeof window === 'undefined') return;
+    ): boolean => {
+      if (typeof window === 'undefined') return false;
       const nextOrderId =
         overrides && 'orderId' in overrides ? (overrides.orderId ?? null) : linkedOrderIdRef.current;
       const nextItems =
@@ -441,20 +452,25 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         overrides && 'reserveCodeKey' in overrides
           ? (overrides.reserveCodeKey ?? null)
           : reserveCodeKeyRef.current;
+      const nextDraftDiscount =
+        overrides && 'draftDiscount' in overrides
+          ? (overrides.draftDiscount ?? null)
+          : draftDiscountRef.current;
 
       const hasAnything =
         nextItems.length > 0 ||
         nextPending !== null ||
         nextOrderCode !== null ||
         nextTableId !== null ||
-        nextOrderId !== null;
+        nextOrderId !== null ||
+        nextDraftDiscount !== null;
 
       if (!hasAnything) {
         removePosDraft(window.sessionStorage, currentUser.id);
-        return;
+        return true;
       }
 
-      savePosDraft(window.sessionStorage, {
+      return savePosDraft(window.sessionStorage, {
         version: 1,
         userId: currentUser.id,
         orderId: nextOrderId,
@@ -465,16 +481,18 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         draftStartedAt: nextStartedAt,
         orderCode: nextOrderCode,
         reserveCodeKey: nextReserveKey,
+        ...(nextDraftDiscount ? { draftDiscount: nextDraftDiscount } : {}),
         pendingSubmission: nextPending,
       });
     },
     [currentUser.id, draftStartedAt],
   );
 
-  // Sync draft to sessionStorage whenever draft fields change (after initial hydration)
+  // Sync draft to sessionStorage whenever draft fields change (after initial hydration).
+  // BUG-040: Gentle non-blocking warning if browser storage is full while composing cart.
   useEffect(() => {
     if (!draftHydrated || accessRevokedRef.current) return;
-    persistCurrentDraft({
+    const saved = persistCurrentDraft({
       orderId: linkedOrderId,
       serviceType,
       paymentMode,
@@ -483,9 +501,28 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       draftStartedAt,
       orderCode,
       reserveCodeKey,
+      draftDiscount,
       pendingSubmission,
     });
+    const timer = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      if (!saved) {
+        if (pendingSubmissionRef.current) {
+          setStorageWarning(
+            'Không lưu được trạng thái vào bộ nhớ trình duyệt — hệ thống vẫn giữ khóa trong bộ nhớ. Tuyệt đối không đóng hoặc tải lại trang cho tới khi có kết quả.',
+          );
+        } else {
+          setStorageWarning(
+            'Bộ nhớ tạm trình duyệt đang đầy nên chưa lưu được bản nháp giỏ hàng. Bạn vẫn có thể tiếp tục soạn món nhưng hãy giải phóng bộ nhớ trình duyệt trước khi gửi đơn hoặc thu tiền.',
+          );
+        }
+      } else if (!pendingSubmissionRef.current) {
+        setStorageWarning(null);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [
+    draftDiscount,
     draftHydrated,
     draftItems,
     draftStartedAt,
@@ -522,6 +559,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     setReceiptModal(null);
     setPendingSwitchConfirm(null);
     setLogoutWarningPending(null);
+    editActionsRef.current?.closeAllEditModals();
     setMobileCartOpen(false);
     setInitialLoading(false);
     setRefreshing(false);
@@ -717,8 +755,15 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               const synced = syncDraftWithCatalog(prevDraft, freshCatalog);
               setUnavailableLineIds(new Set(synced.unavailableLineIds));
               if (synced.priceChanged) {
+                const hadDiscount = draftDiscountRef.current !== null;
+                if (hadDiscount) {
+                  draftDiscountRef.current = null;
+                  setDraftDiscount(null);
+                }
                 setPriceNotice(
-                  'Giá thực đơn vừa thay đổi — tạm tính đã được cập nhật theo bảng giá mới nhất. Vui lòng xem lại trước khi thu tiền.',
+                  hadDiscount
+                    ? 'Giá thực đơn vừa thay đổi — tạm tính đã cập nhật và giảm giá tạm đã tự động gỡ, vui lòng áp dụng và duyệt lại trước khi thu tiền.'
+                    : 'Giá thực đơn vừa thay đổi — tạm tính đã được cập nhật theo bảng giá mới nhất. Vui lòng xem lại trước khi thu tiền.',
                 );
                 return synced.items;
               }
@@ -755,30 +800,43 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           storeLoadedRef.current = true;
         }
 
-        // BUG-025 & BUG-034: Only apply order response if context has not switched during the await
-        if (orderRes && contextEpochRef.current === startEpoch && linkedOrderIdRef.current === targetOrderId) {
+        // BUG-025, BUG-034, BUG-036 & T-023 Rule 8:
+        // Only apply order response if context epoch unchanged and version did not move backwards.
+        if (orderRes && targetOrderId && contextEpochRef.current === startEpoch && linkedOrderIdRef.current === targetOrderId) {
           if (orderRes.ok && orderRes.data?.order) {
             const freshOrder = orderRes.data.order;
             const prevOrder = activeOrderRef.current;
             if (
-              prevOrder &&
-              prevOrder.id === freshOrder.id &&
-              (prevOrder.version !== freshOrder.version || prevOrder.status !== freshOrder.status)
+              shouldApplyFetchedOrder({
+                startEpoch,
+                currentEpoch: contextEpochRef.current,
+                targetOrderId,
+                currentLinkedOrderId: linkedOrderIdRef.current,
+                currentOrder: prevOrder,
+                fetchedOrder: freshOrder,
+              })
             ) {
-              if (freshOrder.status !== 'SUBMITTED') {
-                setPriceNotice(
-                  `Đơn ${freshOrder.code} vừa đổi trạng thái ở thiết bị khác (${freshOrder.status === 'PAID' ? 'Đã thanh toán' : freshOrder.status}).`,
-                );
-                setPaymentModalContext(null);
-              } else if (freshOrder.total !== prevOrder.total) {
-                setPriceNotice(
-                  `Đơn ${freshOrder.code} vừa được cập nhật ở thiết bị khác — tổng đơn máy chủ hiện là ${formatVnd(freshOrder.total)}. Vui lòng kiểm tra lại trước khi thu tiền.`,
-                );
+              if (
+                prevOrder &&
+                prevOrder.id === freshOrder.id &&
+                (prevOrder.version !== freshOrder.version || prevOrder.status !== freshOrder.status)
+              ) {
+                if (freshOrder.status !== 'SUBMITTED') {
+                  setPriceNotice(formatExternalOrderStatusNotice(freshOrder));
+                  setPaymentModalContext(null);
+                  if (!pendingSubmissionRef.current) {
+                    editActionsRef.current?.closeAllEditModals();
+                  }
+                } else if (freshOrder.total !== prevOrder.total) {
+                  setPriceNotice(
+                    `Đơn ${freshOrder.code} vừa được cập nhật ở thiết bị khác — tổng đơn máy chủ hiện là ${formatVnd(freshOrder.total)}. Vui lòng kiểm tra lại trước khi thu tiền.`,
+                  );
+                }
               }
+              setActiveOrder(freshOrder);
+              setLinkedOrderLoadStatus('loaded');
+              setLinkedOrderError(null);
             }
-            setActiveOrder(freshOrder);
-            setLinkedOrderLoadStatus('loaded');
-            setLinkedOrderError(null);
           } else {
             const mappedOrderErr = mapPosError(
               orderRes.status,
@@ -896,6 +954,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         draftItemsRef.current = d.items;
         orderCodeRef.current = d.orderCode;
         reserveCodeKeyRef.current = d.reserveCodeKey;
+        draftDiscountRef.current = d.draftDiscount ?? null;
         pendingSubmissionRef.current = d.pendingSubmission;
 
         setLinkedOrderId(d.orderId);
@@ -908,7 +967,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         setDraftStartedAt(d.draftStartedAt);
         setOrderCode(d.orderCode);
         setReserveCodeKey(d.reserveCodeKey);
+        setDraftDiscount(d.draftDiscount ?? null);
         setPendingSubmission(d.pendingSubmission);
+        if (d.pendingSubmission?.requiresPinReentry) {
+          editActionsRef.current?.approversCtrl.ensureLoaded();
+        }
         setDraftHydrated(true);
         void loadPosData('initial', { explicitOrderId: plan.loadOrderId });
         return;
@@ -923,6 +986,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         draftItemsRef.current = d.items;
         orderCodeRef.current = d.orderCode;
         reserveCodeKeyRef.current = d.reserveCodeKey;
+        draftDiscountRef.current = d.draftDiscount ?? null;
 
         setLinkedOrderId(d.orderId);
         setLinkedOrderLoadStatus(d.orderId ? 'loading' : 'idle');
@@ -934,6 +998,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         setDraftStartedAt(d.draftStartedAt);
         setOrderCode(d.orderCode);
         setReserveCodeKey(d.reserveCodeKey);
+        setDraftDiscount(d.draftDiscount ?? null);
         setDraftHydrated(true);
 
         if (plan.confirmSwitchTo) {
@@ -970,7 +1035,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         const t = plan.target;
         abortAndResetReserveCode();
         draftItemsRef.current = [];
+        draftDiscountRef.current = null;
         setDraftItems(draftItemsRef.current);
+        setDraftDiscount(null);
         setDraftStartedAt(null);
         if (t.kind === 'order') {
           linkedOrderIdRef.current = t.orderId;
@@ -1130,12 +1197,14 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         linkedOrderIdRef.current = fetched.order.id;
         tableIdRef.current = null;
         draftItemsRef.current = [];
+        draftDiscountRef.current = null;
         setLinkedOrderId(fetched.order.id);
         setLinkedOrderLoadStatus('loaded');
         setLinkedOrderError(null);
         setActiveOrder(fetched.order);
         setTableId(null);
         setDraftItems([]);
+        setDraftDiscount(null);
         setDraftStartedAt(null);
         setUnavailableLineIds(new Set());
         setActionError(null);
@@ -1151,7 +1220,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       contextEpochRef.current += 1;
       abortAndResetReserveCode();
       draftItemsRef.current = [];
+      draftDiscountRef.current = null;
       setDraftItems([]);
+      setDraftDiscount(null);
       setDraftStartedAt(null);
       setUnavailableLineIds(new Set());
       setActionError(null);
@@ -1241,6 +1312,17 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     [applyContextSwitch],
   );
 
+  // Helper: clear PAY_FIRST draft discount when items/quantities/prices change (Rule 5)
+  const clearDraftDiscountOnCartMutation = useCallback(() => {
+    if (draftDiscountRef.current !== null) {
+      draftDiscountRef.current = null;
+      setDraftDiscount(null);
+      setPriceNotice(
+        'Đã gỡ giảm giá tạm vì món hoặc số lượng trong giỏ vừa thay đổi. Vui lòng áp dụng và duyệt lại nếu cần (BR-05).',
+      );
+    }
+  }, []);
+
   // Helper: immediately add or open config modal for a selected menu item
   const proceedAddMenuItem = (item: ItemDto, currentDraft: readonly PosDraftItem[]) => {
     setActionError(null);
@@ -1273,7 +1355,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (!draftStartedAt) {
       setDraftStartedAt(new Date().toISOString());
     }
+    clearDraftDiscountOnCartMutation();
     draftItemsRef.current = result.items;
+    draftItemCountRef.current = result.items.length;
     setDraftItems(result.items);
   };
 
@@ -1291,16 +1375,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     }
 
     if (decision === 'confirm_discard_closed_add_items' && mode.kind === 'linked_closed') {
-      const statusLabel =
-        mode.order.status === 'PAID'
-          ? 'Đã thanh toán'
-          : mode.order.status === 'VOIDED'
-            ? 'Đã hủy'
-            : 'Đã gộp';
       setPendingSwitchConfirm({
         kind: 'discard_closed_order_add_items',
         closedOrderCode: mode.order.code,
-        closedOrderStatusLabel: statusLabel,
+        closedOrderStatusLabel: formatOrderStatusVn(mode.order.status),
         itemCount: countDraftItemQuantity(draftItemsRef.current),
         pendingMenuItem: item,
       });
@@ -1314,6 +1392,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       tableIdRef.current = null;
       serviceTypeRef.current = 'TAKEAWAY';
       paymentModeRef.current = 'PAY_FIRST';
+      draftDiscountRef.current = null;
       setLinkedOrderId(null);
       setLinkedOrderLoadStatus('idle');
       setLinkedOrderError(null);
@@ -1321,6 +1400,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       setTableId(null);
       setServiceType('TAKEAWAY');
       setPaymentMode('PAY_FIRST');
+      setDraftDiscount(null);
       syncUrlToContext({ linkedOrderId: null, serviceType: 'TAKEAWAY', tableId: null });
       proceedAddMenuItem(item, []);
       return;
@@ -1343,7 +1423,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (!draftStartedAt) {
       setDraftStartedAt(new Date().toISOString());
     }
+    clearDraftDiscountOnCartMutation();
     draftItemsRef.current = result.items;
+    draftItemCountRef.current = result.items.length;
     setDraftItems(result.items);
     if (configModal.editingLine) {
       setUnavailableLineIds((prev) => {
@@ -1359,7 +1441,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (locked) return;
     setActionError(null);
     const next = updateDraftItemQuantity(draftItems, draftLineId, delta);
+    clearDraftDiscountOnCartMutation();
     draftItemsRef.current = next;
+    draftItemCountRef.current = next.length;
     setDraftItems(next);
     if (next.length === 0) {
       setDraftStartedAt(null);
@@ -1384,7 +1468,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     contextEpochRef.current += 1;
     abortAndResetReserveCode();
     draftItemsRef.current = [];
+    draftItemCountRef.current = 0;
+    draftDiscountRef.current = null;
     setDraftItems([]);
+    setDraftDiscount(null);
     setDraftStartedAt(null);
     setUnavailableLineIds(new Set());
     setActionError(null);
@@ -1409,9 +1496,8 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       setTableId(null);
       syncUrlToContext({ linkedOrderId: null, serviceType: 'TAKEAWAY', tableId: null });
     } else {
-      const nextMode: CreateOrderInput['paymentMode'] = orderCodeRef.current
-        ? 'PAY_FIRST'
-        : 'PAY_LATER';
+      const nextMode: CreateOrderInput['paymentMode'] =
+        orderCodeRef.current || draftDiscountRef.current ? 'PAY_FIRST' : 'PAY_LATER';
       paymentModeRef.current = nextMode;
       setPaymentMode(nextMode);
       if (!tableIdRef.current) {
@@ -1432,11 +1518,12 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (locked || next === paymentMode || !canRunNewDraftAction(orderModeRef.current)) return;
     setActionError(null);
     if (next === 'PAY_LATER' && orderCodeRef.current) {
-      // BUG-033: explicit kind 'drop_vietqr_to_pay_later' (keeps cart items, only drops VietQR code)
+      // BUG-033 & BUG-042: explicit kind 'drop_vietqr_to_pay_later' (keeps cart items, states discount removal if present)
       setPendingSwitchConfirm({
         kind: 'drop_vietqr_to_pay_later',
         orderCode: orderCodeRef.current,
         itemCount: countDraftItemQuantity(draftItemsRef.current),
+        hasDiscount: draftDiscountRef.current !== null,
       });
       return;
     }
@@ -1445,6 +1532,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     setPaymentMode(next);
     if (next === 'PAY_LATER') {
       abortAndResetReserveCode();
+      if (draftDiscountRef.current) {
+        draftDiscountRef.current = null;
+        setDraftDiscount(null);
+        setPriceNotice('Đã gỡ giảm giá tạm vì đơn trả sau sẽ áp dụng giảm giá sau khi mở bàn.');
+      }
     }
   };
 
@@ -1571,34 +1663,57 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     }
   }, [handleForbidden, handleUnauthorized, locked, reservingCode]);
 
-  // Central idempotent write executor (handles create, add_items, pay + BUG-024)
+  // Central idempotent write executor (handles all 9 POS commands, BUG-024 & T-023 Rules 1-3, 5, 7, 8)
   const executeSubmission = useCallback(
-    async (submission: PendingSubmission, wasPreviouslyUncertain: boolean) => {
-      contextEpochRef.current += 1;
+    async (
+      submission: PendingSubmission,
+      wasPreviouslyUncertain: boolean,
+      ephemeralPin?: string,
+    ) => {
+      const prevPending = pendingSubmissionRef.current;
       const inFlight: PendingSubmission = { ...submission, status: 'submitting' };
+
+      // BUG-040: Persist BEFORE fetch (all 9 write commands) and verify read-back.
+      // New submission that cannot persist MUST NOT call the server; restore state & warn.
+      // Retry of an already-uncertain submission is allowed (key is in memory) with warning not to close/reload.
+      const persisted = persistCurrentDraft({ pendingSubmission: inFlight });
+      const persistenceDecision = decideSubmissionPersistence({
+        wasPreviouslyUncertain,
+        persisted,
+      });
+
+      if (!persistenceDecision.allowSend) {
+        pendingSubmissionRef.current = prevPending;
+        setPendingSubmission(prevPending);
+        setActionError(persistenceDecision.blockMessage);
+        setStorageWarning(persistenceDecision.blockMessage);
+        return;
+      }
+
+      // Rule 8: abort any in-flight poll GET and advance epoch/seq so stale GETs cannot overwrite this write
+      contextEpochRef.current += 1;
+      loadSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+
       pendingSubmissionRef.current = inFlight;
       setPendingSubmission(inFlight);
       setActionError(null);
       setPriceNotice(null);
+      setStorageWarning(persistenceDecision.retryWarning);
+      editActionsRef.current?.clearPinError();
 
-      // Persist BEFORE fetch so reload mid-request preserves exact key & payload
-      persistCurrentDraft({ pendingSubmission: inFlight });
-
-      const url =
-        submission.kind === 'create'
-          ? '/api/v1/orders'
-          : submission.kind === 'add_items'
-            ? `/api/v1/orders/${encodeURIComponent(submission.orderId)}/items`
-            : `/api/v1/orders/${encodeURIComponent(submission.orderId)}/pay`;
+      const wire = buildWirePayloadForSubmission(submission, ephemeralPin);
 
       try {
-        const res = await fetchFloorJsonWithTimeout<{ order?: OrderDto } & PosApiErrorBody>(
-          url,
+        const res = await fetchFloorJsonWithTimeout<
+          { order?: OrderDto; newOrder?: OrderDto } & PosApiErrorBody
+        >(
+          wire.url,
           {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(submission.payload),
+            body: JSON.stringify(wire.body),
           },
           WRITE_TIMEOUT_MS,
         );
@@ -1606,9 +1721,14 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         if (!mountedRef.current || accessRevokedRef.current) return;
 
         if (!res.ok) {
+          const errorCode = res.data?.error?.code ?? null;
+          const errorMessage = res.data?.error?.message ?? null;
           const outcome = resolveSubmissionHttpError({
             status: res.status,
+            errorCode,
+            errorMessage,
             wasPreviouslyUncertain,
+            sentWithoutPin: wire.sentWithoutPin,
             submission,
           });
 
@@ -1632,7 +1752,42 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             pendingSubmissionRef.current = outcome.nextPendingSubmission;
             setPendingSubmission(outcome.nextPendingSubmission);
             persistCurrentDraft({ pendingSubmission: outcome.nextPendingSubmission });
-            setActionError('Máy chủ gặp sự cố — chưa rõ đơn đã ghi hay chưa. Bấm Gửi lại cùng khóa.');
+            setActionError('Máy chủ gặp sự cố — chưa rõ thao tác đã ghi hay chưa. Bấm Gửi lại cùng khóa.');
+            return;
+          }
+
+          // Rule 1, Rule 2 & BUG-038: PIN / approval errors stay in-dialog (NEVER logout / role-revoke / discard PaymentModal)
+          // When no modal is open (e.g. reloaded page retrying from PosOrderPanel), surface 403 reason on PosOrderPanel.
+          if (
+            outcome.action === 'pin_error' ||
+            outcome.action === 'approval_error' ||
+            outcome.action === 'pin_locked' ||
+            outcome.action === 'pin_reentry_required'
+          ) {
+            pendingSubmissionRef.current = outcome.nextPendingSubmission;
+            setPendingSubmission(outcome.nextPendingSubmission);
+            persistCurrentDraft({ pendingSubmission: outcome.nextPendingSubmission });
+            const mapped = mapPosError(res.status, res.data);
+            const hasOpenApprovalModal = Boolean(
+              paymentModalContextRef.current !== null ||
+                editActionsRef.current?.discountModalTarget !== null ||
+                editActionsRef.current?.voidModalTarget !== null,
+            );
+            const display = resolveApprovalErrorDisplay({
+              action: outcome.action,
+              message: mapped.message,
+              hasOpenApprovalModal,
+              hasRemainingUncertainBox: Boolean(outcome.nextPendingSubmission?.requiresPinReentry),
+            });
+            if (display.panelActionError) {
+              setActionError(display.panelActionError);
+            }
+            editActionsRef.current?.handleApprovalErrorResponse({
+              action: outcome.action,
+              code: mapped.code,
+              message: mapped.message,
+              body: res.data,
+            });
             return;
           }
 
@@ -1676,6 +1831,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
 
           if (mapped.code === 'ORDER_VERSION_CONFLICT' || mapped.code === 'ORDER_NOT_OPEN') {
             setPriceNotice(mapped.message);
+            editActionsRef.current?.closeAllEditModals();
           }
 
           if (
@@ -1716,15 +1872,21 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
 
         // SUCCESS — always use server's numbers & clear draft/lock
         contextEpochRef.current += 1;
+        loadSeqRef.current += 1;
         pendingSubmissionRef.current = null;
         setPendingSubmission(null);
         abortAndResetReserveCode();
         draftItemsRef.current = [];
+        draftItemCountRef.current = 0;
+        draftDiscountRef.current = null;
         setDraftItems([]);
+        setDraftDiscount(null);
         setDraftStartedAt(null);
         setUnavailableLineIds(new Set());
         setActionError(null);
+        setStorageWarning(null);
         setPaymentModalContext(null);
+        editActionsRef.current?.closeAllEditModals();
         setMobileCartOpen(false);
         if (typeof window !== 'undefined') {
           removePosDraft(window.sessionStorage, currentUser.id);
@@ -1759,6 +1921,84 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           setActiveOrder(serverOrder);
           showToast({
             message: `Đã gọi thêm món vào đơn ${serverOrder.code} · Tổng mới ${formatVnd(serverOrder.total)}.`,
+          });
+        } else if (submission.kind === 'discount') {
+          linkedOrderIdRef.current = serverOrder.id;
+          setLinkedOrderId(serverOrder.id);
+          setLinkedOrderLoadStatus('loaded');
+          setLinkedOrderError(null);
+          setActiveOrder(serverOrder);
+          showToast({
+            message:
+              submission.payload.discount === null
+                ? `Đã gỡ giảm giá đơn ${serverOrder.code} · Tổng ${formatVnd(serverOrder.total)}.`
+                : `Đã giảm -${formatVnd(serverOrder.discountAmount)} cho đơn ${serverOrder.code} · Tổng mới ${formatVnd(serverOrder.total)}.`,
+          });
+        } else if (submission.kind === 'void_item' || submission.kind === 'void_order') {
+          linkedOrderIdRef.current = serverOrder.id;
+          setLinkedOrderId(serverOrder.id);
+          setLinkedOrderLoadStatus('loaded');
+          setLinkedOrderError(null);
+          setActiveOrder(serverOrder);
+          if (serverOrder.status === 'VOIDED') {
+            showToast({
+              message: `Đã hủy toàn bộ đơn ${serverOrder.code}${serverOrder.tableName ? ` (Bàn ${serverOrder.tableName} đã trả trống)` : ''}.`,
+            });
+          } else {
+            showToast({
+              message: `Đã hủy món ${submission.kind === 'void_item' ? submission.itemName : ''} · Tổng mới ${formatVnd(serverOrder.total)}.`,
+            });
+          }
+        } else if (submission.kind === 'transfer') {
+          linkedOrderIdRef.current = serverOrder.id;
+          setLinkedOrderId(serverOrder.id);
+          setLinkedOrderLoadStatus('loaded');
+          setLinkedOrderError(null);
+          setActiveOrder(serverOrder);
+          showToast({
+            message: `Đã chuyển đơn ${serverOrder.code} sang bàn ${serverOrder.tableName ?? submission.targetTableName}.`,
+          });
+        } else if (submission.kind === 'split') {
+          const splitNewOrder = res.data?.newOrder;
+          linkedOrderIdRef.current = serverOrder.id;
+          setLinkedOrderId(serverOrder.id);
+          setLinkedOrderLoadStatus('loaded');
+          setLinkedOrderError(null);
+          setActiveOrder(serverOrder);
+          showToast({
+            message: splitNewOrder
+              ? `Đã tách món sang bàn ${splitNewOrder.tableName ?? submission.targetTableName} (${splitNewOrder.code}).`
+              : `Đã tách món sang bàn ${submission.targetTableName}.`,
+            ...(splitNewOrder
+              ? {
+                  action: {
+                    label: `Mở bàn ${splitNewOrder.tableName ?? submission.targetTableName}`,
+                    onClick: () => {
+                      requestContextSwitch(
+                        { kind: 'order', orderId: splitNewOrder.id },
+                        `đơn bàn ${splitNewOrder.tableName ?? submission.targetTableName}`,
+                      );
+                    },
+                  },
+                }
+              : {}),
+          });
+        } else if (submission.kind === 'merge') {
+          // Server returns target merged order
+          linkedOrderIdRef.current = serverOrder.id;
+          tableIdRef.current = null;
+          setLinkedOrderId(serverOrder.id);
+          setLinkedOrderLoadStatus('loaded');
+          setLinkedOrderError(null);
+          setActiveOrder(serverOrder);
+          setTableId(null);
+          syncUrlToContext({
+            linkedOrderId: serverOrder.id,
+            serviceType: serverOrder.serviceType,
+            tableId: null,
+          });
+          showToast({
+            message: `Đã gộp bàn ${submission.sourceTableName} vào bàn ${serverOrder.tableName ?? submission.targetTableName} (${serverOrder.code}) · Tạm tính ${formatVnd(serverOrder.subtotal)}.`,
           });
         } else {
           // PAID (PAY_FIRST create or PAY_LATER pay)
@@ -1797,11 +2037,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         persistCurrentDraft({ pendingSubmission: uncertain });
         if (err instanceof FloorFetchTimeoutError) {
           setActionError(
-            'Quá thời gian chờ phản hồi từ máy chủ. Giỏ hàng và khóa gửi đã được giữ nguyên — bấm Gửi lại cùng khóa.',
+            'Quá thời gian chờ phản hồi từ máy chủ. Dữ liệu và khóa gửi đã được giữ nguyên — bấm Gửi lại cùng khóa.',
           );
         } else {
           setActionError(
-            'Mất kết nối mạng khi gửi yêu cầu. Giỏ hàng và khóa gửi đã được giữ nguyên — kiểm tra mạng rồi bấm Gửi lại cùng khóa.',
+            'Mất kết nối mạng khi gửi yêu cầu. Dữ liệu và khóa gửi đã được giữ nguyên — kiểm tra mạng rồi bấm Gửi lại cùng khóa.',
           );
         }
       }
@@ -1813,10 +2053,59 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       handleUnauthorized,
       loadPosData,
       persistCurrentDraft,
+      requestContextSwitch,
       showToast,
       syncUrlToContext,
     ],
   );
+
+  // T-023 edit modals & approval controller hook
+  const editActions = usePosEditActions({
+    userRole: currentUser.role,
+    orderModeRef,
+    draftItemCountRef,
+    hasOpenShift: Boolean(shiftState.shift),
+    locked,
+    onUnauthorized: handleUnauthorized,
+    onForbidden: handleForbidden,
+    onSetActionError: setActionError,
+    onSetDraftDiscount: (next) => {
+      draftDiscountRef.current = next;
+      setDraftDiscount(next);
+    },
+    onExecuteSubmission: executeSubmission,
+  });
+
+  useEffect(() => {
+    editActionsRef.current = editActions;
+  }, [editActions]);
+
+  const hasChildModalOverSheet = Boolean(
+    configModal ||
+      tablePickerOpen ||
+      paymentModalContext !== null ||
+      openShiftModalOpen ||
+      paidOrdersOpen ||
+      receiptModal ||
+      pendingSwitchConfirm ||
+      logoutWarningPending ||
+      editActions.hasAnyEditModalOpen,
+  );
+
+  useModalFocus(mobileSheetRef, {
+    active: mobileCartOpen && !hasChildModalOverSheet,
+  });
+
+  useEffect(() => {
+    if (!mobileCartOpen || hasChildModalOverSheet) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !locked) {
+        setMobileCartOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasChildModalOverSheet, locked, mobileCartOpen]);
 
   // Action triggers (strictly guarded by orderMode — BUG-034)
   const handleSubmitPayLater = () => {
@@ -1832,7 +2121,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     }
     const started = draftStartedAt ?? new Date().toISOString();
     const idempotencyKey = crypto.randomUUID();
-    const payload: CreateOrderInput = {
+    const payload: SanitizedCreateOrderPayload = {
       idempotencyKey,
       serviceType: 'DINE_IN',
       paymentMode: 'PAY_LATER',
@@ -1848,6 +2137,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         expectedTotal: subtotal,
         hasVietQr: false,
         orderCode: null,
+        summaryLabel: `Mở bàn ${selectedTableName}`,
         status: 'submitting',
       },
       false,
@@ -1874,6 +2164,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         expectedAddedSubtotal: addedSubtotal,
         hasVietQr: false,
         orderCode: mode.order.code,
+        summaryLabel: `Gọi thêm món vào đơn ${mode.order.code}`,
         status: 'submitting',
       },
       false,
@@ -1886,6 +2177,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     setActionError(null);
     setPriceNotice(null);
     setReserveError(null);
+    editActions.clearPinError();
 
     if (mode.kind === 'linked_loading' || mode.kind === 'linked_error' || mode.kind === 'linked_closed') {
       return;
@@ -1906,10 +2198,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       setActionError('Đơn tại bàn trả trước cần chọn một bàn đang trống (DEC-027).');
       return;
     }
+    if (draftDiscountRef.current && currentUser.role !== 'OWNER') {
+      editActions.approversCtrl.ensureLoaded();
+    }
     setPaymentModalContext({ mode: 'PAY_FIRST' });
   };
 
-  const handleConfirmPayment = (payments: PaymentInput[]) => {
+  const handleConfirmPayment = (payments: PaymentInput[], approval?: PaymentConfirmApproval) => {
     if (locked || !shiftState.shift) return;
     const mode = orderModeRef.current;
     const hasVietQr = payments.some((p) => p.method === 'VIETQR');
@@ -1938,6 +2233,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           expectedTotal: mode.order.total,
           hasVietQr,
           orderCode: mode.order.code,
+          summaryLabel: `Thu tiền đơn ${mode.order.code}`,
           status: 'submitting',
         },
         false,
@@ -1953,9 +2249,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
 
     const subtotal = calculateProvisionalSubtotal(draftItems);
     if (draftItems.length === 0 || subtotal === null) return;
+    const activeDiscount = draftDiscountRef.current;
+    const payable = computeDraftPayableTotal(subtotal, activeDiscount);
+    const expectedTotal = payable.payableTotal ?? subtotal;
     const started = draftStartedAt ?? new Date().toISOString();
     const idempotencyKey = crypto.randomUUID();
-    const payload: CreateOrderInput = {
+    const sanitizedApproval = approval ? { approverId: approval.approverId } : undefined;
+    const payload: SanitizedCreateOrderPayload = {
       idempotencyKey,
       serviceType,
       paymentMode: 'PAY_FIRST',
@@ -1963,6 +2263,16 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       ...(orderCode ? { orderCode } : {}),
       draftStartedAt: started,
       items: toApiItemInputs(draftItems),
+      ...(activeDiscount
+        ? {
+            discount: {
+              type: activeDiscount.type,
+              value: activeDiscount.value,
+              reason: activeDiscount.reason,
+              ...(sanitizedApproval ? { approval: sanitizedApproval } : {}),
+            },
+          }
+        : {}),
       payments,
     };
     void executeSubmission(
@@ -1970,18 +2280,37 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         kind: 'create',
         idempotencyKey,
         payload,
-        expectedTotal: subtotal,
+        expectedTotal,
         hasVietQr,
         orderCode,
+        approverId: sanitizedApproval?.approverId ?? null,
+        approverName: approval?.approverName ?? null,
+        requireOwner: approval?.requireOwner ?? payable.ownerRequired,
+        summaryLabel: 'Tạo đơn trả trước và thu tiền',
         status: 'submitting',
       },
       false,
+      approval?.pin,
     );
   };
 
-  const handleRetryUncertain = () => {
+  const handleRetryUncertain = (pin?: string) => {
     if (!uncertainSubmission || submitting) return;
-    void executeSubmission(uncertainSubmission, true);
+    void executeSubmission(uncertainSubmission, true, pin);
+  };
+
+  const handleCancelUncertain = () => {
+    if (!uncertainSubmission || !uncertainSubmission.requiresPinReentry || submitting) return;
+    pendingSubmissionRef.current = null;
+    setPendingSubmission(null);
+    editActions.clearPinError();
+    setActionError(null);
+    persistCurrentDraft({ pendingSubmission: null });
+  };
+
+  const handleOpenMergedTargetOrder = (targetOrderId: string) => {
+    if (locked) return;
+    requestContextSwitch({ kind: 'order', orderId: targetOrderId }, 'đơn đích sau khi gộp');
   };
 
   // BUG-026 & BUG-029: block logout when uncertain submission exists, use shared logout helper
@@ -2074,7 +2403,17 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     orderMode.kind === 'linked_loading' || orderMode.kind === 'linked_error';
   const draftQtyCount = countDraftItemQuantity(draftItems);
   const draftSubtotal = calculateProvisionalSubtotal(draftItems) ?? 0;
-  const mobileSummaryTotal = activeOrder ? activeOrder.total : draftSubtotal;
+  const draftItemsFingerprint = useMemo(
+    () => buildDraftItemsFingerprint(draftItems),
+    [draftItems],
+  );
+  const activeDraftDiscount = paymentMode === 'PAY_FIRST' ? draftDiscount : null;
+  const draftPayable = computeDraftPayableTotal(draftSubtotal, activeDraftDiscount);
+  const draftPayableTotal = draftPayable.payableTotal ?? draftSubtotal;
+  const draftDiscountApprovalReq = activeDraftDiscount
+    ? getDiscountApprovalRequirement(currentUser.role, draftPayable.ownerRequired)
+    : null;
+  const mobileSummaryTotal = activeOrder ? activeOrder.total : draftPayableTotal;
   const mobileSummaryCount = activeOrder
     ? activeOrder.items.filter((i) => i.status !== 'VOIDED').reduce((s, i) => s + i.quantity, 0) +
       draftQtyCount
@@ -2086,10 +2425,29 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       orderMode.kind === 'linked_open' &&
       orderMode.order.id === paymentModalContext.orderId);
   const paymentModalTotal =
-    orderMode.kind === 'linked_open' ? orderMode.order.total : draftSubtotal;
+    orderMode.kind === 'linked_open' ? orderMode.order.total : draftPayableTotal;
   const paymentModalMode = paymentModalContext?.mode ?? 'PAY_FIRST';
   const paymentModalCode =
     orderMode.kind === 'linked_open' ? orderMode.order.code : orderCode;
+
+  const isDiscountModalOpen = Boolean(
+    editActions.discountModalTarget &&
+      ((editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open') ||
+        (editActions.discountModalTarget.kind === 'draft' &&
+          orderMode.kind === 'new_draft' &&
+          draftSubtotal > 0)),
+  );
+  const isVoidModalOpen = Boolean(editActions.voidModalTarget && orderMode.kind === 'linked_open');
+
+  // BUG-044: Ensure at most ONE UncertainPinRetryBox is mounted in the DOM at any instant
+  const uncertainPinHost = selectUncertainPinHost({
+    uncertainKind: uncertainSubmission?.kind ?? null,
+    requiresPinReentry: Boolean(uncertainSubmission?.requiresPinReentry),
+    paymentModalOpen: canShowPaymentModal,
+    discountModalOpen: isDiscountModalOpen,
+    voidModalOpen: isVoidModalOpen,
+    mobileCartOpen,
+  });
 
   return (
     <>
@@ -2325,7 +2683,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             >
               <div className="space-y-0.5 min-w-0">
                 <div className="font-bold">
-                  Chưa rõ kết quả lần gửi trước — giỏ hàng và khoản thu đang tạm khóa.
+                  Chưa rõ kết quả lần gửi trước
+                  {uncertainSubmission.summaryLabel ? ` (${uncertainSubmission.summaryLabel})` : ''} —
+                  thao tác đang tạm khóa.
                 </div>
                 {uncertainSubmission.hasVietQr && (
                   <div className="text-[12px] font-bold">
@@ -2336,14 +2696,22 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleRetryUncertain}
+                onClick={() =>
+                  uncertainSubmission.requiresPinReentry
+                    ? setMobileCartOpen(true)
+                    : handleRetryUncertain()
+                }
                 className="min-h-[44px] px-4 rounded-xl text-[13px] font-bold cursor-pointer shrink-0 disabled:opacity-60"
                 style={{
                   backgroundColor: 'var(--color-status-danger)',
                   color: '#FFFFFF',
                 }}
               >
-                {submitting ? 'Đang gửi lại...' : 'Gửi lại cùng khóa'}
+                {submitting
+                  ? 'Đang gửi lại...'
+                  : uncertainSubmission.requiresPinReentry
+                    ? 'Nhập PIN gửi lại'
+                    : 'Gửi lại cùng khóa'}
               </button>
             </div>
           )}
@@ -2389,6 +2757,23 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                 Xem & In lại hóa đơn 80mm
               </button>
             )}
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.action!.onClick;
+                  setToast(null);
+                  fn();
+                }}
+                className="min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer self-start"
+                style={{
+                  backgroundColor: 'var(--color-surface-card)',
+                  borderColor: 'var(--color-status-success)',
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
           </div>
         )}
 
@@ -2414,11 +2799,18 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               paymentMode={paymentMode}
               selectedTableName={selectedTableName}
               draftItems={draftItems}
+              draftDiscount={activeDraftDiscount}
               unavailableLineIds={unavailableLineIds}
               hasOpenShift={Boolean(shiftState.shift)}
               submitting={submitting}
               reloadingLinkedOrder={refreshing}
               uncertainSubmission={uncertainSubmission}
+              showUncertainPinBox={uncertainPinHost === 'desktop_panel'}
+              uncertainPinError={editActions.pinError}
+              pinResetSeq={editActions.pinResetSeq}
+              storageWarning={storageWarning}
+              approvers={editActions.approversCtrl.approvers}
+              remainingLockSeconds={editActions.approversCtrl.remainingLockSeconds}
               occupiedByOther={occupiedByOther}
               actionError={actionError}
               priceNotice={priceNotice}
@@ -2426,6 +2818,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               onSwitchPaymentMode={handleSwitchPaymentMode}
               onOpenTablePicker={() => setTablePickerOpen(true)}
               onOpenOccupiedByOtherOrder={handleOpenOccupiedOrder}
+              onOpenMergedTargetOrder={handleOpenMergedTargetOrder}
               onReloadLinkedOrder={() =>
                 void loadPosData('manual', { explicitOrderId: linkedOrderIdRef.current })
               }
@@ -2436,7 +2829,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
               onSubmitPayLater={handleSubmitPayLater}
               onSubmitAddItems={handleSubmitAddItems}
               onOpenPayment={handleOpenPayment}
+              onOpenDiscount={editActions.openDiscountForCurrentContext}
+              onRemoveDiscount={editActions.openRemoveDiscountForCurrentContext}
+              onOpenVoidItem={editActions.openVoidItem}
+              onOpenVoidOrder={editActions.openVoidOrder}
+              onOpenTableOperation={editActions.openTableOperation}
               onRetryUncertain={handleRetryUncertain}
+              onCancelUncertain={handleCancelUncertain}
               onOpenReceipt={(order) => setReceiptModal({ order, isReprint: true })}
             />
           </div>
@@ -2559,11 +2958,18 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   paymentMode={paymentMode}
                   selectedTableName={selectedTableName}
                   draftItems={draftItems}
+                  draftDiscount={activeDraftDiscount}
                   unavailableLineIds={unavailableLineIds}
                   hasOpenShift={Boolean(shiftState.shift)}
                   submitting={submitting}
                   reloadingLinkedOrder={refreshing}
                   uncertainSubmission={uncertainSubmission}
+                  showUncertainPinBox={uncertainPinHost === 'mobile_panel'}
+                  uncertainPinError={editActions.pinError}
+                  pinResetSeq={editActions.pinResetSeq}
+                  storageWarning={storageWarning}
+                  approvers={editActions.approversCtrl.approvers}
+                  remainingLockSeconds={editActions.approversCtrl.remainingLockSeconds}
                   occupiedByOther={occupiedByOther}
                   actionError={actionError}
                   priceNotice={priceNotice}
@@ -2571,6 +2977,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   onSwitchPaymentMode={handleSwitchPaymentMode}
                   onOpenTablePicker={() => setTablePickerOpen(true)}
                   onOpenOccupiedByOtherOrder={handleOpenOccupiedOrder}
+                  onOpenMergedTargetOrder={handleOpenMergedTargetOrder}
                   onReloadLinkedOrder={() =>
                     void loadPosData('manual', { explicitOrderId: linkedOrderIdRef.current })
                   }
@@ -2581,7 +2988,13 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   onSubmitPayLater={handleSubmitPayLater}
                   onSubmitAddItems={handleSubmitAddItems}
                   onOpenPayment={handleOpenPayment}
+                  onOpenDiscount={editActions.openDiscountForCurrentContext}
+                  onRemoveDiscount={editActions.openRemoveDiscountForCurrentContext}
+                  onOpenVoidItem={editActions.openVoidItem}
+                  onOpenVoidOrder={editActions.openVoidOrder}
+                  onOpenTableOperation={editActions.openTableOperation}
                   onRetryUncertain={handleRetryUncertain}
+                  onCancelUncertain={handleCancelUncertain}
                   onOpenReceipt={(order) => setReceiptModal({ order, isReprint: true })}
                 />
               </div>
@@ -2615,12 +3028,43 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         {canShowPaymentModal && (
           <PaymentModal
             mode={paymentModalMode}
+            itemsFingerprint={draftItemsFingerprint}
+            subtotal={orderMode.kind === 'linked_open' ? orderMode.order.subtotal : draftSubtotal}
             total={paymentModalTotal}
             totalLabel={
               orderMode.kind === 'linked_open'
                 ? 'Tổng đơn máy chủ cần thu'
-                : 'Tạm tính cần thu (máy chủ xác nhận khi gửi)'
+                : activeDraftDiscount
+                  ? 'Phải thu sau giảm (máy chủ xác nhận khi gửi)'
+                  : 'Tạm tính cần thu (máy chủ xác nhận khi gửi)'
             }
+            draftDiscount={paymentModalMode === 'PAY_FIRST' ? activeDraftDiscount : null}
+            draftDiscountAmount={paymentModalMode === 'PAY_FIRST' ? draftPayable.discountAmount : 0}
+            onOpenDraftDiscount={
+              paymentModalMode === 'PAY_FIRST' ? editActions.openDraftDiscountFromPayment : undefined
+            }
+            onRemoveDraftDiscount={
+              paymentModalMode === 'PAY_FIRST' && activeDraftDiscount
+                ? () => {
+                    draftDiscountRef.current = null;
+                    setDraftDiscount(null);
+                    editActions.clearPinError();
+                  }
+                : undefined
+            }
+            needsDiscountPin={Boolean(
+              paymentModalMode === 'PAY_FIRST' && draftDiscountApprovalReq?.needsPin,
+            )}
+            discountRequireOwner={Boolean(
+              paymentModalMode === 'PAY_FIRST' && draftDiscountApprovalReq?.requireOwner,
+            )}
+            approvers={editActions.approversCtrl.approvers}
+            approversLoading={editActions.approversCtrl.loading}
+            approversError={editActions.approversCtrl.error}
+            onReloadApprovers={() => void editActions.approversCtrl.reload()}
+            pinError={editActions.pinError}
+            pinResetSeq={editActions.pinResetSeq}
+            remainingLockSeconds={editActions.approversCtrl.remainingLockSeconds}
             orderCode={paymentModalCode}
             reservingCode={reservingCode}
             reserveError={reserveError}
@@ -2628,15 +3072,157 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             store={store}
             submitting={submitting}
             uncertainSubmission={uncertainSubmission}
+            showUncertainPinBox={uncertainPinHost === 'payment_modal'}
+            storageWarning={storageWarning}
             errorMessage={actionError}
             priceChangedNotice={priceNotice}
+            paused={editActions.discountModalTarget !== null}
             onClose={() => {
               if (!locked) {
+                editActions.clearPinError();
                 setPaymentModalContext(null);
               }
             }}
             onConfirmPayment={handleConfirmPayment}
             onRetryUncertain={handleRetryUncertain}
+            onCancelUncertain={handleCancelUncertain}
+          />
+        )}
+
+        {/* Discount Modal (open order & PAY_FIRST draft cart) */}
+        {isDiscountModalOpen && editActions.discountModalTarget && (
+            <DiscountModal
+              mode={editActions.discountModalTarget.kind === 'order' ? 'open_order' : 'draft_pay_first'}
+              subtotal={
+                editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open'
+                  ? orderMode.order.subtotal
+                  : draftSubtotal
+              }
+              orderId={
+                editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open'
+                  ? orderMode.order.id
+                  : null
+              }
+              orderVersion={
+                editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open'
+                  ? orderMode.order.version
+                  : null
+              }
+              orderCode={
+                editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open'
+                  ? orderMode.order.code
+                  : null
+              }
+              currentDiscount={
+                editActions.discountModalTarget.kind === 'order' && orderMode.kind === 'linked_open'
+                  ? orderMode.order.discountType && orderMode.order.discountValue !== null
+                    ? {
+                        type: orderMode.order.discountType,
+                        value: orderMode.order.discountValue,
+                        reason: orderMode.order.discountReason ?? '',
+                      }
+                    : null
+                  : activeDraftDiscount
+              }
+              userRole={currentUser.role}
+              approvers={editActions.approversCtrl.approvers}
+              approversLoading={editActions.approversCtrl.loading}
+              approversError={editActions.approversCtrl.error}
+              onReloadApprovers={() => void editActions.approversCtrl.reload()}
+              remainingLockSeconds={editActions.approversCtrl.remainingLockSeconds}
+              submitting={submitting}
+              uncertainSubmission={
+                uncertainSubmission?.kind === 'discount' ? uncertainSubmission : null
+              }
+              showUncertainPinBox={uncertainPinHost === 'discount_modal'}
+              storageWarning={storageWarning}
+              errorMessage={actionError}
+              pinError={editActions.pinError}
+              pinResetSeq={editActions.pinResetSeq}
+              onApply={editActions.submitDiscountModal}
+              onRemoveDraftDiscount={
+                editActions.discountModalTarget.kind === 'draft'
+                  ? () => {
+                      draftDiscountRef.current = null;
+                      setDraftDiscount(null);
+                      editActions.closeDiscountModal();
+                    }
+                  : undefined
+              }
+              onRetryUncertain={handleRetryUncertain}
+              onCancelUncertain={handleCancelUncertain}
+              onClose={editActions.closeDiscountModal}
+            />
+          )}
+
+        {/* Remove Discount Confirmation Modal (open order, no PIN) */}
+        {editActions.removeDiscountOpen && orderMode.kind === 'linked_open' && (
+          <RemoveDiscountModal
+            order={orderMode.order}
+            submitting={submitting}
+            uncertainSubmission={
+              uncertainSubmission?.kind === 'discount' ? uncertainSubmission : null
+            }
+            storageWarning={storageWarning}
+            errorMessage={actionError}
+            onConfirmRemove={editActions.submitRemoveOrderDiscount}
+            onRetryUncertain={() => handleRetryUncertain()}
+            onClose={editActions.closeRemoveDiscountModal}
+          />
+        )}
+
+        {/* Void Modal (item or entire open order) */}
+        {isVoidModalOpen && editActions.voidModalTarget && orderMode.kind === 'linked_open' && (
+          <VoidModal
+            target={editActions.voidModalTarget}
+            currentOrderVersion={orderMode.order.version}
+            userRole={currentUser.role}
+            approvers={editActions.approversCtrl.approvers}
+            approversLoading={editActions.approversCtrl.loading}
+            approversError={editActions.approversCtrl.error}
+            onReloadApprovers={() => void editActions.approversCtrl.reload()}
+            remainingLockSeconds={editActions.approversCtrl.remainingLockSeconds}
+            submitting={submitting}
+            uncertainSubmission={
+              uncertainSubmission?.kind === 'void_item' ||
+              uncertainSubmission?.kind === 'void_order'
+                ? uncertainSubmission
+                : null
+            }
+            showUncertainPinBox={uncertainPinHost === 'void_modal'}
+            storageWarning={storageWarning}
+            errorMessage={actionError}
+            pinError={editActions.pinError}
+            pinResetSeq={editActions.pinResetSeq}
+            onConfirmVoid={editActions.submitVoidModal}
+            onRetryUncertain={handleRetryUncertain}
+            onCancelUncertain={handleCancelUncertain}
+            onClose={editActions.closeVoidModal}
+          />
+        )}
+
+        {/* Table Operation Modal (Transfer / Split / Merge) */}
+        {editActions.tableOpTab && orderMode.kind === 'linked_open' && (
+          <TableOperationModal
+            initialTab={editActions.tableOpTab}
+            order={orderMode.order}
+            floor={floor}
+            submitting={submitting}
+            uncertainSubmission={
+              uncertainSubmission?.kind === 'transfer' ||
+              uncertainSubmission?.kind === 'split' ||
+              uncertainSubmission?.kind === 'merge'
+                ? uncertainSubmission
+                : null
+            }
+            storageWarning={storageWarning}
+            errorMessage={actionError}
+            onFetchTargetOrder={fetchOrderDetail}
+            onConfirmTransfer={editActions.submitTransfer}
+            onConfirmSplit={editActions.submitSplit}
+            onConfirmMerge={editActions.submitMerge}
+            onRetryUncertain={() => handleRetryUncertain()}
+            onClose={editActions.closeTableOpModal}
           />
         )}
 
@@ -2698,6 +3284,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                 ? null
                 : pendingSwitchConfirm.orderCode
             }
+            hasDiscount={
+              pendingSwitchConfirm.kind === 'drop_vietqr_to_pay_later'
+                ? pendingSwitchConfirm.hasDiscount
+                : false
+            }
             targetLabel={
               pendingSwitchConfirm.kind === 'switch_context'
                 ? pendingSwitchConfirm.targetLabel
@@ -2732,6 +3323,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                 // BUG-033: only drop reserved VietQR code, keep all items in cart!
                 contextEpochRef.current += 1;
                 abortAndResetReserveCode();
+                if (draftDiscountRef.current) {
+                  draftDiscountRef.current = null;
+                  setDraftDiscount(null);
+                }
                 paymentModeRef.current = 'PAY_LATER';
                 setPaymentMode('PAY_LATER');
                 setPendingSwitchConfirm(null);

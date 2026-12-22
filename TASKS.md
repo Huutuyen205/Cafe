@@ -18,12 +18,12 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-020 | E02-REQ-01..04, 08; E04-REQ-01 | Mở ca, tạo đơn, thêm món, thu tiền: API | Codex | Claude | Antigravity | T-011, T-013 | Xong |
 | T-021 | E02-REQ-01..04, 08..11 | Màn hình POS, thu tiền, hóa đơn 80mm | Antigravity | Codex | Codex | T-020 | Xong |
 | T-022 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: API | Codex | Claude | Antigravity | T-020 | Xong |
-| T-023 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: màn hình | Antigravity | Codex | Codex | T-022 | Đang làm |
-| T-030 | E03-REQ-01..07 | KDS, sự kiện: API | Codex | Claude | Antigravity | T-020 | Chờ |
-| T-031 | E03-REQ-01..07 | KDS: màn hình | Antigravity | Codex | Codex | T-030 | Chờ |
-| T-040 | E04-REQ-01..07 | Chốt ca, báo cáo: API | Codex | Claude | Antigravity | T-022 | Chờ |
-| T-041 | E04-REQ-01..07 | Ca, báo cáo: màn hình | Antigravity | Codex | Codex | T-040 | Chờ |
+| T-023 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: màn hình | Antigravity | Claude (vòng đầu Codex) | Claude | T-022 | Xong |
+| T-030 | E03-REQ-01..07 | KDS, sự kiện: API | Claude | Codex | Antigravity | T-020 | Chờ |
+| T-031 | E03-REQ-01..07 | KDS: màn hình | Antigravity | Claude | Claude | T-030 | Chờ |
+| T-040 | E04-REQ-01..07 | Chốt ca, báo cáo: API | Claude | Codex | Antigravity | T-022 | Chờ |
+| T-041 | E04-REQ-01..07 | Ca, báo cáo: màn hình | Antigravity | Claude | Claude | T-040 | Chờ |
 | T-050 | Tất cả | UAT 3 vòng, họp, sửa lỗi | Cả ba | Xoay vòng | Xoay vòng | T-041 | Chờ |
-| T-060 | NFR-03 | Báo cáo bảo mật | Claude | Antigravity | | T-050 | Chờ |
-| T-061 | NFR-06 | Triển khai, sao lưu, quay lại bản cũ | Codex | Claude | | T-050 | Chờ |
+| T-060 | NFR-03 | Báo cáo bảo mật | Claude | Codex, Antigravity | | T-050 | Chờ |
+| T-061 | NFR-06 | Triển khai, sao lưu, quay lại bản cũ | Claude | Codex | | T-050 | Chờ |
 | T-062 | | Hướng dẫn sử dụng theo actor | Antigravity | Claude | | T-050 | Chờ |

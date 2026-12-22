@@ -101,14 +101,24 @@ export function Receipt80mmSheet({
           <span>{formatVnd(order.subtotal)}</span>
         </div>
         {order.discountAmount > 0 && (
-          <div className="flex justify-between gap-2">
-            <span>
-              Giảm giá
-              {order.discountType === 'PERCENT' && order.discountValue !== null
-                ? ` (${order.discountValue}%)`
-                : ''}
-            </span>
-            <span>-{formatVnd(order.discountAmount)}</span>
+          <div className="space-y-0.5">
+            <div className="flex justify-between gap-2">
+              <span>
+                Giảm giá
+                {order.discountType === 'PERCENT' && order.discountValue !== null
+                  ? ` (${order.discountValue}%)`
+                  : ''}
+              </span>
+              <span>-{formatVnd(order.discountAmount)}</span>
+            </div>
+            {order.discountReason && (
+              <div className="text-[11px] pl-2 italic">
+                Lý do:{' '}
+                {[...order.discountReason].length > 60
+                  ? `${[...order.discountReason].slice(0, 60).join('')}…`
+                  : order.discountReason}
+              </div>
+            )}
           </div>
         )}
         <div className="flex justify-between gap-2 text-[15px] font-bold pt-1">

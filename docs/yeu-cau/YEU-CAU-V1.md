@@ -134,8 +134,8 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | E01-REQ-08..10 | BR-07, 08 | SCR-06 | API-10..13 | TC-006, 008..010, 033 | T-011 và T-012 đã thử API và SCR-06 ở 390px, 1280px. Còn đối chiếu đơn cũ và đồng bộ ở T-020, T-030 |
 | E01-REQ-11..12 | BR-10 | SCR-02, SCR-07 | API-14..16 | TC-006, TC-011, TC-012 | T-013 kiểm tra API và khóa trong giao dịch. T-014 thử ở 390px và 1280px. T-020 cần thử bàn có khách qua API tạo đơn và giao diện |
 | E02-REQ-01..04, 11 | BR-01, 03, 07..10, 18 | SCR-02, SCR-03 | API-20..23 | TC-009, 010, 012..017, 027 | T-020 đã thử API và kiểm độc lập. T-021 đã thử màn hình ở 390px và 1280px |
-| E02-REQ-05..06 | BR-02, 04..06 | SCR-03 | API-24..26 | TC-018..020 | T-022 đã thử API và kiểm độc lập. Còn màn hình ở T-023 |
-| E02-REQ-07 | BR-05, 11 | SCR-03 | API-27..29 | TC-021..024, 042 một phần | T-022 đã thử API và kiểm độc lập. Còn màn hình ở T-023 và chốt ca ở T-040 |
+| E02-REQ-05..06 | BR-02, 04..06 | SCR-03 | API-24..26 | TC-018..020 | T-022 đã thử API và kiểm độc lập. T-023 đã thử màn hình ở 1280px và 390px. Chưa thử khóa PIN 5 phút trên trình duyệt |
+| E02-REQ-07 | BR-05, 11 | SCR-03 | API-27..29 | TC-021..024, 042 một phần | T-022 đã thử API và kiểm độc lập. T-023 đã thử màn hình. Còn đua với chốt ca ở T-040 |
 | E02-REQ-08..10 | BR-09, 12, 13 | SCR-03, SCR-04 | API-21, 30 | TC-025, 026 một phần, 027 | T-020 và T-021 đã thử API, thu tiền, VietQR và bản in trên trình duyệt. Chưa in máy 80mm thật, chưa thử hóa đơn có giảm giá |
 | E03-REQ-01..07 | BR-16 | SCR-05 | API-13, 40..43 | | Chưa làm |
 | E04-REQ-01..04 | BR-03, 13..15 | SCR-09 | API-50..54 | | Chưa làm |

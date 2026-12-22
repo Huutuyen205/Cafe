@@ -8,9 +8,12 @@ import type {
   AddItemsInput,
   CreateOrderInput,
   ItemInput,
+  MergeInput,
   OrderDto,
   PayInput,
   PaymentInput,
+  SplitInput,
+  TransferInput,
 } from '@/modules/orders/schemas';
 
 export const MAX_VND = 2147483647;
@@ -39,6 +42,51 @@ export const ORDER_ITEM_STATUS_LABELS: Record<OrderDto['items'][number]['status'
   VOIDED: 'Đã hủy',
 };
 
+export const ORDER_STATUS_LABELS: Record<OrderDto['status'], string> = {
+  SUBMITTED: 'Đang phục vụ',
+  PAID: 'Đã thanh toán',
+  VOIDED: 'Đã hủy',
+  MERGED: 'Đã gộp',
+};
+
+export function formatOrderStatusVn(status: OrderDto['status']): string {
+  return ORDER_STATUS_LABELS[status];
+}
+
+export interface SanitizedApproval {
+  approverId: string;
+}
+
+export interface PosDraftDiscount {
+  type: 'PERCENT' | 'AMOUNT';
+  value: number;
+  reason: string;
+}
+
+export interface SanitizedDiscountPayload {
+  type: 'PERCENT' | 'AMOUNT';
+  value: number;
+  reason: string;
+  approval?: SanitizedApproval;
+}
+
+export type SanitizedCreateOrderPayload = Omit<CreateOrderInput, 'discount'> & {
+  discount?: SanitizedDiscountPayload;
+};
+
+export interface SanitizedDiscountInputPayload {
+  idempotencyKey: string;
+  version: number;
+  discount: SanitizedDiscountPayload | null;
+}
+
+export interface SanitizedVoidInputPayload {
+  idempotencyKey: string;
+  version: number;
+  reason: string;
+  approval?: SanitizedApproval;
+}
+
 export interface PosDraftModifier {
   id: string;
   name: string;
@@ -66,36 +114,79 @@ export interface PaymentDraftRow {
   reference?: string;
 }
 
+interface PendingSubmissionBase {
+  idempotencyKey: string;
+  hasVietQr: boolean;
+  orderCode: string | null;
+  status: 'submitting' | 'uncertain';
+  requiresPinReentry?: boolean;
+  approverId?: string | null;
+  approverName?: string | null;
+  requireOwner?: boolean;
+  summaryLabel?: string;
+}
+
 export type PendingSubmission =
-  | {
+  | (PendingSubmissionBase & {
       kind: 'create';
-      idempotencyKey: string;
-      payload: CreateOrderInput;
+      payload: SanitizedCreateOrderPayload;
       expectedTotal: number;
-      hasVietQr: boolean;
-      orderCode: string | null;
-      status: 'submitting' | 'uncertain';
-    }
-  | {
+    })
+  | (PendingSubmissionBase & {
       kind: 'add_items';
       orderId: string;
-      idempotencyKey: string;
       payload: AddItemsInput;
       expectedAddedSubtotal: number;
       hasVietQr: false;
-      orderCode: string | null;
-      status: 'submitting' | 'uncertain';
-    }
-  | {
+    })
+  | (PendingSubmissionBase & {
       kind: 'pay';
       orderId: string;
-      idempotencyKey: string;
       payload: PayInput;
       expectedTotal: number;
-      hasVietQr: boolean;
-      orderCode: string | null;
-      status: 'submitting' | 'uncertain';
-    };
+    })
+  | (PendingSubmissionBase & {
+      kind: 'discount';
+      orderId: string;
+      payload: SanitizedDiscountInputPayload;
+      hasVietQr: false;
+    })
+  | (PendingSubmissionBase & {
+      kind: 'void_item';
+      orderId: string;
+      itemId: string;
+      itemName: string;
+      payload: SanitizedVoidInputPayload;
+      hasVietQr: false;
+    })
+  | (PendingSubmissionBase & {
+      kind: 'void_order';
+      orderId: string;
+      payload: SanitizedVoidInputPayload;
+      hasVietQr: false;
+    })
+  | (PendingSubmissionBase & {
+      kind: 'transfer';
+      orderId: string;
+      targetTableName: string;
+      payload: TransferInput;
+      hasVietQr: false;
+    })
+  | (PendingSubmissionBase & {
+      kind: 'split';
+      orderId: string;
+      targetTableName: string;
+      payload: SplitInput;
+      hasVietQr: false;
+    })
+  | (PendingSubmissionBase & {
+      kind: 'merge';
+      orderId: string;
+      sourceTableName: string;
+      targetTableName: string;
+      payload: MergeInput;
+      hasVietQr: false;
+    });
 
 export interface PosPersistedDraft {
   version: 1;
@@ -108,6 +199,7 @@ export interface PosPersistedDraft {
   draftStartedAt: string | null;
   orderCode: string | null;
   reserveCodeKey: string | null;
+  draftDiscount?: PosDraftDiscount | null;
   pendingSubmission: PendingSubmission | null;
 }
 
@@ -119,6 +211,7 @@ export interface PosApiErrorBody {
       names?: string[];
       remainingSeconds?: number;
       remainingAttempts?: number;
+      lockedUntil?: string;
     };
   };
 }
@@ -691,11 +784,50 @@ export function clearAllPosDrafts(storage: StorageLike): void {
   }
 }
 
-export function savePosDraft(storage: StorageLike, draft: PosPersistedDraft): void {
+function stripPinKeysDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((entry) => stripPinKeysDeep(entry)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k.toLowerCase() === 'pin') continue;
+      out[k] = stripPinKeysDeep(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function sanitizeDraftDiscount(raw: unknown): PosDraftDiscount | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Partial<PosDraftDiscount>;
+  if (
+    (d.type === 'PERCENT' || d.type === 'AMOUNT') &&
+    typeof d.value === 'number' &&
+    Number.isSafeInteger(d.value) &&
+    d.value > 0 &&
+    typeof d.reason === 'string' &&
+    d.reason.trim().length > 0
+  ) {
+    return { type: d.type, value: d.value, reason: d.reason };
+  }
+  return null;
+}
+
+/**
+ * BUG-040: Persists the sanitized draft (never containing PIN) and reads it back
+ * to verify storage actually succeeded. Returns `true` only when read-back matches.
+ */
+export function savePosDraft(storage: StorageLike, draft: PosPersistedDraft): boolean {
   try {
-    storage.setItem(getDraftStorageKey(draft.userId), JSON.stringify(draft));
+    const key = getDraftStorageKey(draft.userId);
+    const sanitized = stripPinKeysDeep(draft);
+    const serialized = JSON.stringify(sanitized);
+    storage.setItem(key, serialized);
+    return storage.getItem(key) === serialized;
   } catch {
-    // Ignore quota/storage errors safely without crashing POS
+    return false;
   }
 }
 
@@ -709,10 +841,13 @@ export function loadPosDraft(storage: StorageLike, userId: string): PosPersisted
       return null;
     }
     // If the page reloaded while a request was in flight, treat outcome as uncertain so user retries with the same key.
-    let pending: PendingSubmission | null = parsed.pendingSubmission ?? null;
+    let pending: PendingSubmission | null = parsed.pendingSubmission
+      ? stripPinKeysDeep(parsed.pendingSubmission)
+      : null;
     if (pending && pending.status === 'submitting') {
       pending = { ...pending, status: 'uncertain' };
     }
+    const cleanDiscount = sanitizeDraftDiscount(parsed.draftDiscount);
     return {
       version: 1,
       userId,
@@ -724,6 +859,7 @@ export function loadPosDraft(storage: StorageLike, userId: string): PosPersisted
       draftStartedAt: typeof parsed.draftStartedAt === 'string' ? parsed.draftStartedAt : null,
       orderCode: typeof parsed.orderCode === 'string' ? parsed.orderCode : null,
       reserveCodeKey: typeof parsed.reserveCodeKey === 'string' ? parsed.reserveCodeKey : null,
+      ...(cleanDiscount ? { draftDiscount: cleanDiscount } : {}),
       pendingSubmission: pending,
     };
   } catch {
@@ -764,6 +900,67 @@ export function mapPosError(
     clearReservedCode: false,
   };
 
+  if (code === 'PIN_INVALID') {
+    const remaining = body?.error?.details?.remainingAttempts;
+    return {
+      ...base,
+      code: 'PIN_INVALID',
+      message:
+        typeof remaining === 'number'
+          ? `Mã PIN không đúng. Còn ${remaining} lần thử.`
+          : 'Mã PIN không đúng. Vui lòng kiểm tra và nhập lại.',
+    };
+  }
+  if (code === 'PIN_LOCKED' || status === 429) {
+    const secs = body?.error?.details?.remainingSeconds;
+    return {
+      ...base,
+      code: code || 'PIN_LOCKED',
+      message:
+        typeof secs === 'number' && secs > 0
+          ? `Xác thực PIN đang bị khóa 5 phút do nhập sai 5 lần. Thử lại sau ${secs} giây.`
+          : serverMessage || 'Xác thực PIN đang bị khóa tạm thời. Vui lòng đợi hết thời gian khóa.',
+    };
+  }
+  if (code === 'APPROVAL_REQUIRED') {
+    return {
+      ...base,
+      code: 'APPROVAL_REQUIRED',
+      message: 'Thao tác này cần mã PIN duyệt của Quản lý hoặc Chủ quán.',
+    };
+  }
+  if (code === 'APPROVER_ROLE_INSUFFICIENT') {
+    return {
+      ...base,
+      code: 'APPROVER_ROLE_INSUFFICIENT',
+      message: 'Mức giảm giá trên 20% bắt buộc dùng mã PIN của Chủ quán.',
+    };
+  }
+  if (code === 'APPROVER_LOCKED_OR_NO_PIN' || code === 'APPROVER_NOT_FOUND') {
+    return {
+      ...base,
+      code,
+      message: 'Người duyệt không hợp lệ, đã bị khóa hoặc chưa được cài mã PIN 6 số.',
+    };
+  }
+  if (code === 'SPLIT_INVALID') {
+    return {
+      ...base,
+      code: 'SPLIT_INVALID',
+      message:
+        'Cần giữ lại ít nhất 1 món ở bàn cũ khi tách bàn. Nếu muốn đổi hết món, hãy dùng Chuyển bàn.',
+      shouldReloadOrder: true,
+    };
+  }
+  if (code === 'ITEM_ALREADY_VOIDED') {
+    return {
+      ...base,
+      code: 'ITEM_ALREADY_VOIDED',
+      message: 'Món này đã được hủy trước đó. Hệ thống đang tải lại đơn mới nhất.',
+      shouldReloadOrder: true,
+      shouldReloadFloor: true,
+    };
+  }
   if (status === 401 || code === 'AUTH_REQUIRED' || code === 'SESSION_INVALID') {
     return {
       ...base,
