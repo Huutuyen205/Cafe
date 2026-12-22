@@ -15,8 +15,8 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Codex, Antigravity | T-010 | Xong |
 | T-014 | E01-REQ-11..12 | Khu vực, bàn: màn hình | Antigravity | Codex | Antigravity (trình duyệt), Codex (tự động) | T-013 | Xong |
 | BUG-016 | INV-6 | Bổ sung dấu giao dịch thu tiền vào schema Order, migration và trigger bảo vệ đơn đã thu, kiểm thử giao dịch | Codex | Claude | Codex | T-010 | Xong |
-| T-020 | E02-REQ-01..04, 08; E04-REQ-01 | Mở ca, tạo đơn, thêm món, thu tiền: API | Codex | Claude | Antigravity | T-011, T-013 | Đang làm |
-| T-021 | E02-REQ-01..04, 08..11 | Màn hình POS, thu tiền, hóa đơn 80mm | Antigravity | Codex | Codex | T-020 | Chờ |
+| T-020 | E02-REQ-01..04, 08; E04-REQ-01 | Mở ca, tạo đơn, thêm món, thu tiền: API | Codex | Claude | Antigravity | T-011, T-013 | Xong |
+| T-021 | E02-REQ-01..04, 08..11 | Màn hình POS, thu tiền, hóa đơn 80mm | Antigravity | Codex | Codex | T-020 | Đang làm |
 | T-022 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: API | Codex | Claude | Antigravity | T-020 | Chờ |
 | T-023 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: màn hình | Antigravity | Codex | Codex | T-022 | Chờ |
 | T-030 | E03-REQ-01..07 | KDS, sự kiện: API | Codex | Claude | Antigravity | T-020 | Chờ |

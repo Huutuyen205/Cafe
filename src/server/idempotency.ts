@@ -9,6 +9,7 @@ type Input = {
   action: string;
   path: string;
   body: unknown;
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 type Result = { status: number; body: Prisma.InputJsonObject };
 
@@ -36,6 +37,7 @@ export async function withIdempotency(
   const requestHash = createHash('sha256').update(JSON.stringify(canonical(input.body))).digest('hex');
   const userId = input.userId;
   return getDb().$transaction(async tx => {
+    await input.authorize?.(tx);
     // Under READ COMMITTED a competing insert waits for the first transaction.
     const claim = await tx.idempotencyKey.createMany({
       data: [{ key, userId, action, requestHash }], skipDuplicates: true,

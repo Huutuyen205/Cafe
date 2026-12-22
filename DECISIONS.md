@@ -29,6 +29,10 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-023 | 2026-12-22 | Tạm ngưng khu vực | Tắt từng bàn / giữ cấu hình bàn | Ẩn cả khu khỏi sơ đồ bán, giữ cờ riêng của từng bàn. Từ chối nhận khách nếu khu hoặc bàn tắt | Mở lại khu không làm thay đổi các bàn vốn đã tắt | Codex (Assumption) |
 | DEC-024 | 2026-12-22 | Thu ngân xem đơn khi chốt ca mù | Chặn xem đơn / giới hạn phạm vi | Thu ngân chỉ xem đơn đang mở và đơn thuộc ca đang mở. Danh sách không trả tổng cộng hay phương thức thu. Chủ quán và quản lý xem mọi ca | Giảm lộ tiền két theo DEC-012 mà vẫn in lại được hóa đơn | Claude (Assumption) |
 | DEC-025 | 2026-12-22 | Trường discount của API-21 khi T-022 chưa làm | Nhận và bỏ qua / từ chối | T-020 từ chối 400 nếu gửi discount. T-022 mở trường này cùng phần duyệt PIN | Không để giảm giá lọt qua khi chưa có kiểm duyệt | Claude (Assumption) |
+| DEC-026 | 2026-12-22 | Mã đơn đã giữ rồi sang ngày mới | Từ chối / nhận mã hôm qua | Nhận mã chưa dùng của hôm nay và hôm qua theo giờ Việt Nam, vẫn kiểm đúng người. Doanh thu theo giờ thu nên không đổi báo cáo | Khách có thể đã chuyển khoản với mã đó | Claude (Assumption) |
+| DEC-027 | 2026-12-22 | Trả trước tại bàn đang có đơn mở | Cho phép / yêu cầu bàn trống | Yêu cầu bàn trống lúc tạo. Khách cùng bàn muốn trả riêng thì gọi thêm vào đơn hoặc chọn mang đi | Tránh nhầm hai đơn trên một bàn ở V1 | Codex đề xuất, Claude đồng ý (Assumption) |
+| DEC-028 | 2026-12-22 | Vẽ mã VietQR | Thêm thư viện qrcode / tự viết bộ mã hóa nhỏ | Tự viết, có kiểm thử đọc ngược độc lập. Thay phần qrcode ở DEC-004 | Hoàng chưa duyệt thêm thư viện | Claude (Assumption) |
+| DEC-029 | 2026-12-22 | POS cần mở ca nhưng trang /shift thuộc T-041 | Chờ T-041 / hộp thoại mở ca tại POS | T-021 làm hộp thoại mở ca bằng API-51 ngay tại POS. T-041 làm trang /shift đầy đủ và dùng lại thành phần này | Không tạo liên kết hỏng, bán hàng được ngay | Claude (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

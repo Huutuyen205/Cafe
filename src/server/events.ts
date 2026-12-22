@@ -1,4 +1,4 @@
-type Listener = (event: 'catalog.changed' | 'floor.changed') => void;
+type Listener = (event: 'catalog.changed' | 'floor.changed' | 'shift.changed' | 'order.changed' | 'kds.changed') => void;
 // Next can bundle the publishing and subscribing routes separately.
 const scope = globalThis as typeof globalThis & { cafeListeners?: Set<Listener> };
 const listeners = scope.cafeListeners ??= new Set<Listener>();

@@ -77,7 +77,7 @@ async function lockAreas(tx: Tx, ids: string[]) {
 }
 
 // All changes to a table and all seating operations must lock area before table.
-async function lockTable(tx: Tx, id: string, destination?: string) {
+export async function lockTable(tx: Tx, id: string, destination?: string) {
   const previous = await tx.table.findUniqueOrThrow({ where: { id }, select: { areaId: true } });
   const areas = await lockAreas(tx, [previous.areaId, destination ?? previous.areaId]);
   await tx.$queryRaw`SELECT id FROM tables WHERE id=${id} FOR UPDATE`;

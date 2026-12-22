@@ -23,3 +23,5 @@
 | BUG-019 | E01-REQ-11 | O M C | Yêu cầu tải sơ đồ bị treo | Báo mất kết nối, tiếp tục tải lại | Không có hạn chờ nên các lượt sau bị bỏ qua | Trung bình | Claude | Antigravity | Codex | 1 | Đóng |
 | BUG-020 | E01-REQ-11 | O M C | Lần tải đầu lỗi | Chỉ báo lỗi | Hiện thêm thông báo không có bàn hoặc khu | Thấp | Claude | Antigravity | Codex | 1 | Đóng |
 | BUG-021 | E01-REQ-11 | B | Tab khác đổi sang pha chế, tải sơ đồ nhận 403 | Ẩn dữ liệu cũ và kiểm tra lại quyền | Vẫn hiện sơ đồ cũ kèm nhãn mất kết nối | Thấp | Claude | Antigravity | Codex | 1 | Đóng |
+| BUG-022 | E02-REQ-02, E02-REQ-10 | C | Giữ mã, hiện VietQR trước nửa đêm, khách chuyển khoản, gửi đơn sau nửa đêm | Đơn được tạo với mã đã giữ | Rà mã và chạy thử với mã ngày trước: API-21 chỉ nhận mã của đúng ngày hiện tại, gửi lại bao nhiêu lần cũng 409 | Trung bình | Claude | Codex | Claude | 1 | Đóng |
+| BUG-023 | NFR-03 | C | Gửi mã tham chiếu thẻ, danh sách topping hoặc từ khóa tìm kiếm rất dài | 400 | Schema không giới hạn độ dài | Thấp | Claude | Codex | Claude | 1 | Đóng |
