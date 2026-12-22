@@ -74,7 +74,7 @@ export function openShift(auth: AuthenticatedContext, data: OpenShiftInput) {
     const actorId = auth.user.id;
     const shift = await tx.shift.create({ data: { openedBy: actorId, openingCash: data.openingCash } });
     await writeAuditLog(tx, { actorId, action: 'SHIFT_OPEN', targetType: 'Shift', targetId: shift.id,
-      detail: 'Tiền đầu ca ' + data.openingCash + ' đ' });
+      detail: 'Tiền đầu ca ' + data.openingCash.toLocaleString('vi-VN') + ' đ' });
     return current(tx);
   }, ['shift.changed']);
 }

@@ -81,3 +81,7 @@ Antigravity làm xong màn hình ca và báo cáo. Claude đọc mã và tự ch
 
 Antigravity tái hiện cả BUG-056 đến 059 trên trình duyệt trước khi sửa, thử lại sau khi sửa ở 1280px và 390px. Claude đọc lại bản sửa và tự chạy `node .local-db/check-nhanh.mjs`: mã 0, đơn vị 119/119, tích hợp 103/103, build 40/40. Đã đóng cả bốn. BUG-060 mức Thấp ghi lại để gom sửa. Chưa thử 403 thuần từ API ca trên /tables.
 Bắt đầu T-050, UAT vòng 1: Claude đóng Chủ quán và Quản lý, Codex đóng Thu ngân, Antigravity đóng Pha chế. Trong vòng thử không ai sửa mã.
+
+## UAT vòng 1 ngày 23/12/2026
+
+Đã chạy đủ ba vai, kết quả ở UAT.md và docs/uat/V1-*.md. Hai lỗi Cao: BUG-061 thu trùng, BUG-062 hủy món không có cảnh báo. Claude sửa BUG-018 và BUG-066 ở backend, chờ Codex kiểm. Antigravity sửa phần giao diện theo .local-db/T-050-sua1.md và là AI duy nhất sửa mã. Đạt hết mới chạy vòng 2.

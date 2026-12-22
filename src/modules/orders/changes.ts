@@ -16,7 +16,7 @@ export async function revise(tx: Prisma.TransactionClient, actorId: string, orde
     ...clearDiscount, subtotal, total: subtotal, version: { increment: 1 }, ...changes,
   } });
   if (order.discountType) await writeAuditLog(tx, { actorId, targetType: 'Order', targetId: order.id,
-    action: 'DISCOUNT_REMOVE', detail: 'Gỡ giảm giá ' + order.discountAmount + ' đ khi đổi món.' });
+    action: 'DISCOUNT_REMOVE', detail: 'Gỡ giảm giá ' + order.discountAmount.toLocaleString('vi-VN') + ' đ khi đổi món.' });
 }
 
 export function setDiscount(auth: Auth, data: DiscountInput, id: string) {
@@ -31,7 +31,7 @@ export function setDiscount(auth: Auth, data: DiscountInput, id: string) {
     } });
     if (discount) await logDiscount(tx, auth.user.id, id, discount);
     else await writeAuditLog(tx, { actorId: auth.user.id, targetType: 'Order', targetId: id,
-      action: 'DISCOUNT_REMOVE', detail: 'Gỡ giảm giá ' + order.discountAmount + ' đ.' });
+      action: 'DISCOUNT_REMOVE', detail: 'Gỡ giảm giá ' + order.discountAmount.toLocaleString('vi-VN') + ' đ.' });
     return { order: await orderDto(tx, id) };
   }, ['order.changed', 'floor.changed']);
 }

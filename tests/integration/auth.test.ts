@@ -210,3 +210,24 @@ it('BUG-017 nhật ký nhân sự nêu đúng phần đã đổi, không lộ m�
   ]);
   expect(JSON.stringify(logs)).not.toContain(newPassword);
 });
+
+it('rejects control characters in the login name instead of failing with 500 (BUG-018)', async () => {
+  for (const username of ['own\u0000er', 'owner\u0007'])
+    expect((await login(req({ username, password }))).status).toBe(400);
+});
+
+it('spends the same hashing work on unknown and known usernames (BUG-018)', async () => {
+  await db.user.create({ data: { username: 'timing', fullName: 'Timing', role: 'CASHIER', passwordHash: await hashSecret(password) } });
+  const time = async (username: string) => {
+    const start = performance.now();
+    const response = await login(req({ username, password: 'sai-mat-khau' }));
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe('AUTH_INVALID_CREDENTIALS');
+    return performance.now() - start;
+  };
+  await time('khong-co-0');
+  const known: number[] = [], unknown: number[] = [];
+  for (let i = 1; i <= 4; i++) { known.push(await time('timing')); unknown.push(await time('khong-co-' + i)); }
+  // The fastest run is the least noisy. Without the hash, unknown names finish several times sooner.
+  expect(Math.min(...unknown)).toBeGreaterThan(Math.min(...known) * 0.6);
+});

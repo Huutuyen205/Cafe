@@ -14,6 +14,7 @@ import { orderDto } from './read';
 import type { AddItemsInput, CreateOrderInput, PayInput } from './schemas';
 
 type Tx = Prisma.TransactionClient;
+const vnd = (amount: number) => amount.toLocaleString('vi-VN') + ' đ';
 function audit(tx: Tx, actorId: string, targetId: string, action: string, detail: string) {
   return writeAuditLog(tx, { actorId, targetId, action, detail, targetType: 'Order' });
 }
@@ -27,7 +28,7 @@ async function recordPayments(tx: Tx, auth: Auth, orderId: string, shiftId: stri
   const cash = payments.find(p => p.method === 'CASH');
   if (cash) await reserveCash(tx, shiftId, cash.amount);
   if (payments.length) await tx.payment.createMany({ data: payments.map(p => ({ ...p, orderId, shiftId })) });
-  await audit(tx, auth.user.id, orderId, 'ORDER_PAY', 'Thu ' + total + ' đ trong ca ' + shiftId);
+  await audit(tx, auth.user.id, orderId, 'ORDER_PAY', 'Thu ' + vnd(total));
 }
 
 export function createOrder(auth: Auth, data: CreateOrderInput) {
@@ -52,7 +53,7 @@ export function createOrder(auth: Auth, data: CreateOrderInput) {
     } });
     await tx.orderCodeReservation.update({ where: { code }, data: { orderId: id } });
     await insertBatch(tx, id, 1, lines, submittedAt);
-    await audit(tx, createdBy, id, 'ORDER_CREATE', 'Tạo đơn ' + code + ', tổng ' + total + ' đ');
+    await audit(tx, createdBy, id, 'ORDER_CREATE', 'Tạo đơn ' + code + ', tổng ' + vnd(total));
     if (discount) await logDiscount(tx, createdBy, id, discount);
     if (payments) await recordPayments(tx, auth, id, shiftId, total, payments);
     return { order: await orderDto(tx, id) };
@@ -69,7 +70,7 @@ export function addItems(auth: Auth, data: AddItemsInput, id: string) {
     const subtotal = checked(BigInt(order.subtotal) + BigInt(priced.subtotal));
     await insertBatch(tx, id, batchNo, priced.lines, new Date());
     await revise(tx, auth.user.id, order, subtotal);
-    await audit(tx, auth.user.id, id, 'ORDER_ADD_ITEMS', 'Lượt ' + batchNo + ', thêm ' + priced.subtotal + ' đ');
+    await audit(tx, auth.user.id, id, 'ORDER_ADD_ITEMS', 'Lượt ' + batchNo + ', thêm ' + vnd(priced.subtotal));
     return { order: await orderDto(tx, id) };
   }, ['order.changed', 'floor.changed', 'kds.changed']);
 }

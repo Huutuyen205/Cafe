@@ -11,6 +11,9 @@ import {
   mapUserPublicDto,
 } from '@/server/session';
 
+// Unknown usernames still pay the scrypt cost, so response time does not reveal which accounts exist.
+const UNKNOWN_USER_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const rawBody: unknown = await request.json();
@@ -25,7 +28,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       checkLock(previous?.lockedUntil, now, 'LOGIN');
       await tx.$queryRaw`SELECT id FROM users WHERE username=${username} FOR SHARE`;
       const user = await tx.user.findUnique({ where: { username } });
-      if (!user || !(await verifySecret(input.password, user.passwordHash))) {
+      const passwordOk = await verifySecret(input.password, user?.passwordHash ?? UNKNOWN_USER_HASH);
+      if (!user || !passwordOk) {
         const { failedCount, lockedUntil } = computeNextPinFailureState(previous, now);
         await tx.loginAttemptLockout.upsert({
           where: { username }, create: { username, failedCount, lockedUntil }, update: { failedCount, lockedUntil },

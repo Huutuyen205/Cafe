@@ -23,7 +23,8 @@ export const LoginSchema = z.object({
     .string()
     .trim()
     .min(3, 'Tên đăng nhập tối thiểu 3 ký tự.')
-    .max(50, 'Tên đăng nhập tối đa 50 ký tự.'),
+    .max(50, 'Tên đăng nhập tối đa 50 ký tự.')
+    .regex(/^\P{Cc}+$/u, 'Tên đăng nhập có ký tự không hợp lệ.'),
   password: z
     .string()
     .min(1, 'Vui lòng nhập mật khẩu.')
