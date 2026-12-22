@@ -332,8 +332,7 @@ export function OpenShiftModal({
               trình.
             </p>
             <p>
-              Hệ thống sẽ chặn mở ca mới cho tới khi hoàn tất giải trình chênh lệch trên 10.000 đ
-              (BR-15).
+              Hệ thống sẽ chặn mở ca mới cho tới khi hoàn tất giải trình chênh lệch trên 10.000 đ.
             </p>
             {isModal && (
               <div>

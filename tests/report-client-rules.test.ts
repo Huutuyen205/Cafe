@@ -156,6 +156,8 @@ describe('report-client-rules: voids & audit log labels and detail parsing', () 
     }
 
     // Plain text remains plain text
+    const voided = parseAuditDetail(JSON.stringify({ orderId: 'cmx1', code: 'ORD-1', itemId: 'cmx2', targetOrderId: 'cmx3' }));
+    expect(voided).toEqual({ kind: 'entries', entries: [{ label: 'Mã đơn', value: 'ORD-1' }] });
     expect(parseAuditDetail('Tiền đầu ca 500000 đ')).toEqual({
       kind: 'text',
       text: 'Tiền đầu ca 500000 đ',

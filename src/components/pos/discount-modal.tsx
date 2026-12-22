@@ -508,7 +508,7 @@ export function DiscountModal({
                 }}
               >
                 <p>
-                  Theo quy tắc làm tròn 1.000 đ (DEC-035), giảm 100% trên tạm tính{' '}
+                  Theo quy tắc làm tròn 1.000 đ, giảm 100% trên tạm tính{' '}
                   <strong>{formatVnd(subtotal)}</strong> còn lại{' '}
                   <strong>{formatVnd(calculation.total)}</strong>. Muốn miễn phí hẳn 0 đ, hãy giảm
                   theo số tiền bằng đúng tạm tính.

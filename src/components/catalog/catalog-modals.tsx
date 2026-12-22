@@ -652,7 +652,7 @@ export function ItemModal({
           color: 'var(--color-text-secondary)',
         }}
       >
-        Thay đổi tên hoặc giá chỉ áp dụng cho đơn mới, không làm thay đổi hóa đơn cũ (BR-08).
+        Thay đổi tên hoặc giá chỉ áp dụng cho đơn mới, không làm thay đổi hóa đơn cũ.
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -797,7 +797,7 @@ export function ItemModal({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[13px] font-bold">Kích cỡ (SizeOption)</p>
+            <p className="text-[13px] font-bold">Kích cỡ</p>
             <p className="text-[12px]" style={{ color: 'var(--color-text-secondary)' }}>
               Bỏ trống nếu món bán đồng giá (vd: bánh ngọt).
             </p>
@@ -1085,7 +1085,7 @@ export function ModifierModal({
           color: 'var(--color-text-secondary)',
         }}
       >
-        Thay đổi tên hoặc giá chỉ áp dụng cho đơn mới, không làm thay đổi hóa đơn cũ (BR-08).
+        Thay đổi tên hoặc giá chỉ áp dụng cho đơn mới, không làm thay đổi hóa đơn cũ.
       </div>
 
       <div>

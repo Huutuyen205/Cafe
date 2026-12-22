@@ -1103,7 +1103,7 @@ export function PosOrderPanel({
             )}
             {isExistingOpen && draftItems.length > 0 && hasOrderDiscount(activeOrder) && (
               <p className="text-[11.5px] font-semibold" style={{ color: 'var(--color-status-warning-text)' }}>
-                Cảnh báo: khi gọi thêm món, giảm giá cũ trên đơn sẽ tự động bị gỡ để duyệt lại (BR-05).
+                Cảnh báo: khi gọi thêm món, giảm giá cũ trên đơn sẽ tự động bị gỡ để duyệt lại.
               </p>
             )}
             {isExistingOpen && draftItems.length > 0 && (

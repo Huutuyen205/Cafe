@@ -450,7 +450,7 @@ export function TableOperationModal({
                     ? `${order.discountValue}% · `
                     : ''}
                   -{formatVnd(order.discountAmount)}). Khi tách bàn, giảm giá sẽ tự động bị gỡ ở cả
-                  hai đơn và cần duyệt lại sau (DEC-011, BR-05). Tổng tạm tính được bảo toàn.
+                  hai đơn và cần duyệt lại sau. Tổng tạm tính được bảo toàn.
                 </div>
               )}
 
@@ -789,7 +789,7 @@ export function TableOperationModal({
                         : mergePreview.sourceHasDiscount
                           ? 'Đơn nguồn đang có giảm giá.'
                           : 'Đơn đích đang có giảm giá.'}{' '}
-                      Sau khi gộp bàn, giảm giá sẽ tự động bị gỡ (DEC-011, BR-05) và tổng đơn sau gộp
+                      Sau khi gộp bàn, giảm giá sẽ tự động bị gỡ và tổng đơn sau gộp
                       bằng tạm tính {formatVnd(mergePreview.combinedSubtotal)}. Cần áp dụng và duyệt
                       lại giảm giá sau khi gộp nếu muốn.
                     </div>

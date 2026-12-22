@@ -213,9 +213,9 @@ it('BUG-017 nhật ký nhân sự nêu đúng phần đã đổi, không lộ m�
     expect((await patch('nhatky', data)).status).toBe(200);
   const logs = await db.auditLog.findMany({ where: { targetId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   expect(logs.map(l => [l.action, l.detail])).toEqual([
-    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: tên "Cũ" thành "Mới", vai trò MANAGER thành CASHIER, đặt lại mật khẩu, xóa PIN duyệt.'],
-    ['USER_LOCKED', 'Khóa tài khoản @nhatky và thu hồi mọi phiên hoạt động. Thay đổi: trạng thái ACTIVE thành LOCKED.'],
-    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: trạng thái LOCKED thành ACTIVE.'],
+    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: tên "Cũ" thành "Mới", vai trò Quản lý thành Thu ngân, đặt lại mật khẩu, xóa PIN duyệt.'],
+    ['USER_LOCKED', 'Khóa tài khoản @nhatky và thu hồi mọi phiên hoạt động. Thay đổi: trạng thái Đang hoạt động thành Đã khóa.'],
+    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: trạng thái Đã khóa thành Đang hoạt động.'],
   ]);
   expect(JSON.stringify(logs)).not.toContain(newPassword);
 });

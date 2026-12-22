@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calculate as serverCalculate, ownerRequired as serverOwnerRequired } from '@/modules/orders/discount';
 import {
+  applyOrderToFloor,
   buildWirePayloadForSubmission,
   calculateMergePreview,
   calculateProvisionalDiscount,
@@ -581,5 +582,35 @@ describe('T-023 Rules 5, 6, 7, 8 & BUG-036', () => {
     expect(isOwnUncertainOrderOutcome(uncertainPay, { id: 'ord-2', status: 'PAID' })).toBe(false);
     expect(isOwnUncertainOrderOutcome(uncertainVoidOrder, { id: 'ord-1', status: 'VOIDED' })).toBe(true);
     expect(isOwnUncertainOrderOutcome(null, { id: 'ord-1', status: 'PAID' })).toBe(false);
+  });
+});
+
+describe('applyOrderToFloor (BUG-071)', () => {
+  const table = (id: string, order: { id: string } | null) => ({
+    id, name: id, areaId: 'A', sortOrder: 0, active: true,
+    ...(order
+      ? { status: 'OCCUPIED' as const, order: { code: 'X', total: 1, submittedAt: '', itemCount: 1, doneCount: 0, ...order } }
+      : { status: 'EMPTY' as const, order: null }),
+  });
+  const floor = { areas: [{ id: 'A', name: 'A', sortOrder: 0, active: true,
+    tables: [table('V01', { id: 'o1' }), table('V04', null), table('V05', { id: 'khac' })] }] };
+  const order = (over: object) => ({
+    id: 'o1', code: 'ORD-1', status: 'SUBMITTED', tableId: 'V04', total: 40000, submittedAt: 't',
+    items: [{ status: 'DONE', quantity: 2 }, { status: 'QUEUED', quantity: 1 }, { status: 'VOIDED', quantity: 9 }],
+    ...over,
+  }) as unknown as OrderDto;
+  const view = (f: typeof floor | ReturnType<typeof applyOrderToFloor>) =>
+    f.areas[0]!.tables.map((t) => t.order?.id ?? null);
+
+  it('chuyển bàn: trả bàn cũ, giữ bàn mới, không đụng bàn khác hay dữ liệu gốc', () => {
+    const next = applyOrderToFloor(floor, order({}));
+    expect(view(next)).toEqual([null, 'o1', 'khac']);
+    expect(next.areas[0]!.tables[1]!.order).toMatchObject({ total: 40000, itemCount: 3, doneCount: 2 });
+    expect(view(floor)).toEqual(['o1', null, 'khac']);
+  });
+
+  it('tách bàn: đơn mới chiếm bàn đích, đơn đã đóng thì trả bàn', () => {
+    expect(view(applyOrderToFloor(floor, order({ id: 'o2' })))).toEqual(['o1', 'o2', 'khac']);
+    expect(view(applyOrderToFloor(floor, order({ status: 'PAID', tableId: 'V01' })))).toEqual([null, null, 'khac']);
   });
 });

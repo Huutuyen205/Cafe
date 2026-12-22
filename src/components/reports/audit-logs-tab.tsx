@@ -180,7 +180,7 @@ export function AuditLogsTab({
           </select>
         </div>
         <div className="text-[12px] font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
-          Nhật ký chỉ đọc (INV-6) · Tổng{' '}
+          Nhật ký chỉ xem, không sửa được · Tổng{' '}
           <span className="tabular-nums font-bold">{formatReportCount(data.total)}</span> dòng
         </div>
       </div>
@@ -223,7 +223,7 @@ export function AuditLogsTab({
             />
           ))}
         </div>
-      ) : data.items.length === 0 ? (
+      ) : data.items.length === 0 ? error ? null : (
         <div
           className="rounded-2xl border p-8 text-center text-[14px]"
           style={{

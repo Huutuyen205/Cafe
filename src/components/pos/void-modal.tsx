@@ -344,7 +344,7 @@ export function VoidModal({
               }}
             >
               Cảnh báo món cuối cùng: Hủy món này sẽ hủy toàn bộ đơn {target.order.code} và trả bàn{' '}
-              {target.order.tableName ?? ''} về trạng thái Trống (BR-06).
+              {target.order.tableName ?? ''} về trạng thái Trống.
             </div>
           )}
 
@@ -380,7 +380,7 @@ export function VoidModal({
                 ? `${target.order.discountValue}% · `
                 : ''}
               -{formatVnd(target.order.discountAmount)}). Sau khi hủy món này, giảm giá cũ sẽ tự
-              động bị gỡ và cần duyệt lại nếu muốn áp dụng lại (BR-05).
+              động bị gỡ và cần duyệt lại nếu muốn áp dụng lại.
             </div>
           )}
 

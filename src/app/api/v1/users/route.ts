@@ -1,7 +1,7 @@
 import { lockStaff } from '@/server/staff';
 import { NextResponse } from 'next/server';
 import { canManageUserRole } from '@/modules/auth/policy';
-import { CreateUserSchema } from '@/modules/auth/schemas';
+import { CreateUserSchema, ROLE_LABELS } from '@/modules/auth/schemas';
 import { writeAuditLog } from '@/server/audit';
 import { hashSecret } from '@/server/crypto';
 import { getDb } from '@/server/db';
@@ -96,7 +96,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         action: 'USER_CREATED',
         targetType: 'User',
         targetId: user.id,
-        detail: `Tạo nhân sự @${user.username} vai trò ${user.role}`,
+        detail: `Tạo nhân sự @${user.username} vai trò ${ROLE_LABELS[user.role]}`,
       });
       return user;
     });

@@ -242,8 +242,6 @@ const DETAIL_KEY_LABELS: Readonly<Record<string, string>> = {
   handoverCount: 'Số bàn bàn giao',
   explanation: 'Lý do giải trình',
   code: 'Mã đơn',
-  orderId: 'ID đơn hàng',
-  targetOrderId: 'ID đơn đích',
   tableName: 'Bàn',
   reason: 'Lý do',
   subtotal: 'Tạm tính',
@@ -252,7 +250,6 @@ const DETAIL_KEY_LABELS: Readonly<Record<string, string>> = {
   targetTotal: 'Tổng đơn đích',
   amount: 'Số tiền',
   quantity: 'Số lượng',
-  itemId: 'ID dòng món',
   voidedAt: 'Thời điểm hủy',
   type: 'Loại giảm giá',
   value: 'Giá trị giảm',
@@ -266,6 +263,9 @@ const DETAIL_KEY_LABELS: Readonly<Record<string, string>> = {
   extraPrice: 'Phụ phí',
   status: 'Trạng thái',
 };
+
+// Internal ids stay in the stored log but mean nothing to the owner (BUG-070).
+const INTERNAL_DETAIL_KEYS = new Set(['orderId', 'targetOrderId', 'itemId']);
 
 const MONEY_DETAIL_KEYS = new Set([
   'openingCash',
@@ -395,7 +395,7 @@ export function parseAuditDetail(detail: string): ParsedAuditDetail {
     const obj = parsed as Record<string, unknown>;
     const entries: { label: string; value: string }[] = [];
     for (const [k, v] of Object.entries(obj)) {
-      if (v === undefined) continue;
+      if (v === undefined || INTERNAL_DETAIL_KEYS.has(k)) continue;
       entries.push({
         label: DETAIL_KEY_LABELS[k] ?? k,
         value: formatDetailFieldValue(k, v, obj),

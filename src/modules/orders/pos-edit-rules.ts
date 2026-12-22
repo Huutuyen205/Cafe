@@ -4,6 +4,7 @@
 // and src/modules/orders/seating.ts exactly via BigInt.
 
 import type { UserRoleType } from '@/modules/auth/schemas';
+import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
 import {
   MAX_VND,
   formatOrderStatusVn,
@@ -341,7 +342,7 @@ export function calculateSplitPreview(
     error = 'Vui lòng chọn ít nhất 1 món cần tách sang bàn mới.';
   } else if (allSelected) {
     error =
-      'Cần giữ lại ít nhất 1 món ở bàn cũ khi tách bàn (BR-11). Muốn chuyển toàn bộ đơn, hãy dùng Chuyển bàn.';
+      'Cần giữ lại ít nhất 1 món ở bàn cũ khi tách bàn. Muốn chuyển toàn bộ đơn, hãy dùng Chuyển bàn.';
   }
 
   return {
@@ -834,6 +835,37 @@ export function evaluateSubmissionEntry(
     return { allow: false, reason: 'missing_uncertain' };
   }
   return { allow: true };
+}
+
+// === BUG-071: Keep the local floor in step with a confirmed transfer / split ===
+
+/**
+ * Places a server-confirmed order on its table and frees any other table that still shows it,
+ * so the next table dialog never offers the old picture while the floor reload is in flight.
+ */
+export function applyOrderToFloor(floor: FloorDto, order: OrderDto): FloorDto {
+  const live = order.items.filter((item) => item.status !== 'VOIDED');
+  const summary = {
+    id: order.id,
+    code: order.code,
+    total: order.total,
+    submittedAt: order.submittedAt,
+    itemCount: live.reduce((sum, item) => sum + item.quantity, 0),
+    doneCount: live.reduce((sum, item) => sum + (item.status === 'DONE' ? item.quantity : 0), 0),
+  };
+  return {
+    areas: floor.areas.map((area) => ({
+      ...area,
+      tables: area.tables.map((table): FloorTable => {
+        if (order.status === 'SUBMITTED' && table.id === order.tableId) {
+          return { ...table, status: 'OCCUPIED', order: summary };
+        }
+        return table.status === 'OCCUPIED' && table.order.id === order.id
+          ? { ...table, status: 'EMPTY', order: null }
+          : table;
+      }),
+    })),
+  };
 }
 
 // === BUG-068: Suppress contradictory external-device notice for own uncertain outcome ===

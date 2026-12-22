@@ -1116,8 +1116,7 @@ export function ShiftWorkspace({ currentUser }: { currentUser: UserPublicDto }) 
                   <div>
                     <h2 className="text-[18px] font-bold">Ca trước cần giải trình chênh lệch</h2>
                     <p className="text-[13px] mt-0.5">
-                      Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ trước khi mở ca tiếp theo
-                      (BR-15).
+                      Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ trước khi mở ca tiếp theo.
                     </p>
                   </div>
                   <ShiftVarianceBadge variance={shiftState.pendingExplanation.variance} size="lg" />

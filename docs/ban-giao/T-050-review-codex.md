@@ -35,3 +35,21 @@ Bộ lọc đầu ra lần đầu chỉ giữ tổng số, không xác định �
 ## Cần người nhận chú ý
 
 Giữ BUG-018 mở để xử lý ký tự điều khiển ở hai đầu tên. BUG-066 có thể chuyển sang xác nhận trên dòng nhật ký mới khi UAT.
+
+## Kiểm lại
+
+**Đạt trong phạm vi test băm của BUG-018** tại `456a75a`.
+
+**Đã chạy** 3 lượt nối tiếp bằng `npx vitest run --config vitest.integration.ts tests/integration/auth.test.ts`.
+
+| Lượt | Mã thoát | Số ca đạt |
+|---|---|---|
+| 1 | 0 | 13/13 |
+| 2 | 0 | 13/13 |
+| 3 | 0 | 13/13 |
+
+**Đọc mã** cho thấy test xóa lịch sử gọi trước mỗi yêu cầu, kiểm tra HTTP 401 và `AUTH_INVALID_CREDENTIALS`, rồi yêu cầu đúng một lần gọi `scrypt` với đầu vào đã gửi và độ dài khóa 64 byte cho cả tên có và không có tài khoản. Test không đo thời gian và không chứng minh hai phản hồi nhanh như nhau.
+
+Mock `node:crypto` giữ các hàm khác và chuyển tiếp cho `scrypt` thật với đủ bốn đối số mà `src/server/crypto.ts` đang dùng. Không thấy ca khác bị yếu đi. Nếu sau này thêm đối số tùy chọn cho `scrypt`, cần cập nhật hàm chuyển tiếp.
+
+**Suy luận, chưa thử sửa mã**. Nếu luồng đăng nhập bỏ qua xác minh bằng mã băm giả khi không tìm thấy tài khoản và vẫn trả cùng lỗi, bộ đếm sẽ ghi 0 lần thay vì 1 nên test sẽ trượt.

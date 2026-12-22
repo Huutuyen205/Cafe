@@ -305,7 +305,7 @@ export function ShiftHistoryPanel({
             />
           ))}
         </div>
-      ) : data.items.length === 0 ? (
+      ) : data.items.length === 0 ? loadError ? null : (
         <div
           className="rounded-2xl border p-8 text-center text-[14px]"
           style={{

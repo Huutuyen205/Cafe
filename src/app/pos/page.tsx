@@ -37,6 +37,7 @@ import { ROLE_LABELS, type UserPublicDto, type UserRoleType } from '@/modules/au
 import type { CatalogDto, ItemDto } from '@/modules/catalog/schemas';
 import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
 import {
+  applyOrderToFloor,
   buildDraftItemsFingerprint,
   buildWirePayloadForSubmission,
   computeDraftPayableTotal,
@@ -1394,7 +1395,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       draftDiscountRef.current = null;
       setDraftDiscount(null);
       setPriceNotice(
-        'Đã gỡ giảm giá tạm vì món hoặc số lượng trong giỏ vừa thay đổi. Vui lòng áp dụng và duyệt lại nếu cần (BR-05).',
+        'Đã gỡ giảm giá tạm vì món hoặc số lượng trong giỏ vừa thay đổi. Vui lòng áp dụng và duyệt lại nếu cần.',
       );
     }
   }, []);
@@ -2040,6 +2041,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             });
           }
         } else if (submission.kind === 'transfer') {
+          setFloor((prev) => applyOrderToFloor(prev, serverOrder));
           linkedOrderIdRef.current = serverOrder.id;
           setLinkedOrderId(serverOrder.id);
           setLinkedOrderLoadStatus('loaded');
@@ -2050,6 +2052,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           });
         } else if (submission.kind === 'split') {
           const splitNewOrder = res.data?.newOrder;
+          setFloor((prev) =>
+            splitNewOrder
+              ? applyOrderToFloor(applyOrderToFloor(prev, serverOrder), splitNewOrder)
+              : applyOrderToFloor(prev, serverOrder),
+          );
           linkedOrderIdRef.current = serverOrder.id;
           setLinkedOrderId(serverOrder.id);
           setLinkedOrderLoadStatus('loaded');
@@ -2075,6 +2082,12 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           });
         } else if (submission.kind === 'merge') {
           // Server returns target merged order
+          setFloor((prev) =>
+            applyOrderToFloor(
+              applyOrderToFloor(prev, { ...serverOrder, id: submission.orderId, status: 'MERGED' }),
+              serverOrder,
+            ),
+          );
           linkedOrderIdRef.current = serverOrder.id;
           tableIdRef.current = null;
           setLinkedOrderId(serverOrder.id);
@@ -2295,7 +2308,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     // new_draft
     if (!canOpenPaymentInMode({ mode, draftItemCount: draftItemsRef.current.length })) return;
     if (serviceType === 'DINE_IN' && (!tableId || !selectedTableName)) {
-      setActionError('Đơn tại bàn trả trước cần chọn một bàn đang trống (DEC-027).');
+      setActionError('Đơn tại bàn trả trước cần chọn một bàn đang trống.');
       return;
     }
     if (draftDiscountRef.current && currentUser.role !== 'OWNER') {
@@ -2443,6 +2456,11 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   };
 
   // Access denied / re-verifying screen (matches /tables)
+  const draftItemsFingerprint = useMemo(
+    () => buildDraftItemsFingerprint(draftItems),
+    [draftItems],
+  );
+
   if (accessState.kind !== 'ok') {
     return (
       <main
@@ -2505,10 +2523,6 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     orderMode.kind === 'linked_loading' || orderMode.kind === 'linked_error';
   const draftQtyCount = countDraftItemQuantity(draftItems);
   const draftSubtotal = calculateProvisionalSubtotal(draftItems) ?? 0;
-  const draftItemsFingerprint = useMemo(
-    () => buildDraftItemsFingerprint(draftItems),
-    [draftItems],
-  );
   const activeDraftDiscount = paymentMode === 'PAY_FIRST' ? draftDiscount : null;
   const draftPayable = computeDraftPayableTotal(draftSubtotal, activeDraftDiscount);
   const draftPayableTotal = draftPayable.payableTotal ?? draftSubtotal;
@@ -2719,7 +2733,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                       chưa giải trình — chưa thể mở ca mới để bán hàng.
                     </div>
                     <div className="text-[12px]">
-                      Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ (BR-15) trước khi mở ca.
+                      Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ trước khi mở ca.
                     </div>
                   </>
                 ) : (

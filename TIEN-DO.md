@@ -92,3 +92,9 @@ Antigravity tái hiện 8 lỗi giao diện rồi sửa, thử lại trên trìn
 BUG-018: test đo thời gian trượt 1 trong 3 lượt của Codex nên Claude đổi sang đếm số lần kiểm mật khẩu, bỏ bản sửa thì test đỏ. Chờ Codex kiểm test mới. BUG-066 chờ xem dòng nhật ký mới ở vòng 2.
 Chưa thử: loa thật; bấm đúp từng hộp ở /admin/menu và /admin/tables, gỡ giảm, chuyển, tách, gộp, giữ mã VietQR trên trình duyệt; 401 và 403 ở từng nút quản trị. Đưa vào UAT vòng 2 và 3.
 Tiếp theo: UAT vòng 2, Codex đóng Chủ quán và Quản lý, Antigravity đóng Thu ngân, Claude đóng Pha chế.
+
+## UAT vòng 2 ngày 23/12/2026
+
+Đủ ba vai, kết quả ở UAT.md và docs/uat/V2-*.md. Tiền khớp. Claude sửa BUG-069 đến 073, `node .local-db/check-nhanh.mjs` mã 0, đơn vị 130/130, tích hợp 105/105. Luật lint mới bắt được đúng mã cũ của BUG-069. Ba dòng mong đợi trong auth.test.ts đổi theo chữ nhật ký tiếng Việt. Chưa commit, chờ Antigravity thử lại trên trình duyệt rồi chạy vòng 3.
+
+Antigravity thử lại BUG-069 đến 073 đạt cả năm, phiếu docs/ban-giao/T-050-kiem-vong-2.md. Theo góp ý khi kiểm, Claude cập nhật sơ đồ ngay cả khi gộp bàn và bỏ mã nội bộ còn sót trong câu chữ. Hai chỗ này chưa thử trên trình duyệt, đưa vào vòng 3. `node .local-db/check-nhanh.mjs` chạy lại mã 0, đơn vị 130/130, tích hợp 105/105. Bắt đầu UAT vòng 3: Antigravity đóng Chủ quán và Quản lý, Claude đóng Thu ngân, Codex đóng Pha chế.

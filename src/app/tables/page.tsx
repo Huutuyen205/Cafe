@@ -635,7 +635,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                     chưa giải trình — chưa thể mở ca và bán hàng.
                   </div>
                   <div className="text-[12px]">
-                    Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ (BR-15) trước khi mở ca mới.
+                    Cần hoàn tất giải trình chênh lệch &gt; 10.000 đ trước khi mở ca mới.
                   </div>
                 </>
               ) : (

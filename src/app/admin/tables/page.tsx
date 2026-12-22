@@ -709,7 +709,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                     }}
                   >
                     Khu vực đang tạm ngưng: toàn bộ bàn thuộc khu này đang ẩn trên sơ đồ bán hàng,
-                    cờ bật/tắt riêng của từng bàn vẫn được giữ nguyên (DEC-023).
+                    cờ bật/tắt riêng của từng bàn vẫn được giữ nguyên.
                   </div>
                 )}
               </div>

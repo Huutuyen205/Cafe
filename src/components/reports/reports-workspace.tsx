@@ -23,7 +23,7 @@ const REPORT_TABS: readonly { key: ReportTabKey; label: string }[] = [
   { key: 'revenue', label: 'Doanh thu' },
   { key: 'top-items', label: 'Món bán chạy' },
   { key: 'voids', label: 'Đơn hủy & Món hủy' },
-  { key: 'audit-logs', label: 'Nhật ký AuditLog' },
+  { key: 'audit-logs', label: 'Nhật ký' },
 ];
 
 type AccessState =

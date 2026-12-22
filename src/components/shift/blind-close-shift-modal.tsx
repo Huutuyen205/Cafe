@@ -359,7 +359,7 @@ export function BlindCloseShiftModal({
               color: 'var(--color-brand-accent-text)',
             }}
           >
-            <p className="font-bold">Lưu ý chốt ca mù (BR-15):</p>
+            <p className="font-bold">Lưu ý chốt ca mù:</p>
             <p className="mt-0.5">
               Nhập chính xác số tiền mặt thực tế đếm được trong két. Sau khi xác nhận, ca sẽ đóng
               ngay và <strong>không thể sửa lại số đếm</strong>.

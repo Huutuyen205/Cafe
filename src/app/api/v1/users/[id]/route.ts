@@ -1,7 +1,7 @@
 import { lockStaff } from '@/server/staff';
 import { NextResponse } from 'next/server';
 import { canManageUserRole } from '@/modules/auth/policy';
-import { UpdateUserSchema } from '@/modules/auth/schemas';
+import { ROLE_LABELS, STATUS_LABELS, UpdateUserSchema } from '@/modules/auth/schemas';
 import { writeAuditLog } from '@/server/audit';
 import { hashSecret } from '@/server/crypto';
 import { getDb } from '@/server/db';
@@ -82,8 +82,8 @@ export async function PATCH(
       // BUG-017: say what changed, never the password itself.
       const changes = [
         user.fullName !== target.fullName && `tên "${target.fullName}" thành "${user.fullName}"`,
-        user.role !== target.role && `vai trò ${target.role} thành ${user.role}`,
-        user.status !== target.status && `trạng thái ${target.status} thành ${user.status}`,
+        user.role !== target.role && `vai trò ${ROLE_LABELS[target.role]} thành ${ROLE_LABELS[user.role]}`,
+        user.status !== target.status && `trạng thái ${STATUS_LABELS[target.status]} thành ${STATUS_LABELS[user.status]}`,
         newPasswordHash && 'đặt lại mật khẩu',
         target.approvalPinHash && !user.approvalPinHash && 'xóa PIN duyệt',
       ].filter(Boolean).join(', ') || 'không đổi thông tin';

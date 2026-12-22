@@ -335,7 +335,7 @@ export function AreaModal({
       {!active && (
         <p className="text-[12px]" style={{ color: 'var(--color-text-secondary)' }}>
           Khi tạm ngưng khu vực, toàn bộ bàn trong khu sẽ ẩn khỏi sơ đồ bán hàng nhưng vẫn giữ cờ
-          bật/tắt riêng của từng bàn (DEC-023).
+          bật/tắt riêng của từng bàn.
         </p>
       )}
     </FloorModalFrame>
