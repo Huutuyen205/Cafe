@@ -18,15 +18,19 @@ export const item = z.strictObject({
 });
 export const modifier = z.strictObject({ name, price: amount, status: z.enum(stock).optional() });
 export const editCategory = category.partial().refine(changed);
-export const editItem = item.partial().refine(changed);
+export const editItem = item.partial().extend({
+  priceVersion: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+}).refine(({ priceVersion, ...fields }) => changed(fields) &&
+  (fields.basePrice !== undefined || fields.sizes !== undefined) === (priceVersion !== undefined));
 export const editModifier = modifier.partial().refine(changed);
 export const availability = z.strictObject({ available: z.boolean() });
 
 export type CategoryInput = z.infer<typeof category>;
 export type ItemInput = z.infer<typeof item>;
+export type EditItemInput = z.infer<typeof editItem>;
 export type ModifierInput = z.infer<typeof modifier>;
 export type SizeDto = Required<z.infer<typeof size>>;
-export type ItemDto = Required<Omit<ItemInput, 'sizes' | 'categoryId'>> & { id: string; sizes: SizeDto[] };
+export type ItemDto = Required<Omit<ItemInput, 'sizes' | 'categoryId'>> & { id: string; sizes: SizeDto[]; priceVersion: string };
 export type ModifierDto = Required<ModifierInput> & { id: string };
 export type CatalogDto = {
   categories: (Required<CategoryInput> & { id: string; items: ItemDto[] })[];

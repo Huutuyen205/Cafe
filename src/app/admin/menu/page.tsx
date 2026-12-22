@@ -89,7 +89,7 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (): Promise<CatalogDto | null> => {
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
     const controller = new AbortController();
@@ -101,31 +101,46 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current) return null;
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
-        if (seq !== loadSeqRef.current) return;
+        if (seq !== loadSeqRef.current) return null;
         if (res.status === 401) {
           handleUnauthorized();
-          return;
+          return null;
         }
         setLoadError(mapCatalogError(res.status, body, 'Không tải được thực đơn.').message);
-        return;
+        return null;
       }
       const data = (await res.json()) as CatalogDto;
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current) return null;
       setLoadError(null);
       setCatalog(data);
+      return data;
     } catch (err) {
-      if (seq !== loadSeqRef.current) return;
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (seq !== loadSeqRef.current) return null;
+      if (err instanceof DOMException && err.name === 'AbortError') return null;
       setLoadError('Không thể kết nối máy chủ. Kiểm tra mạng rồi bấm Tải lại.');
+      return null;
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
   }, [handleUnauthorized]);
+
+  const reloadItemById = useCallback(
+    async (id: string): Promise<FlattenedItem | null> => {
+      const freshCatalog = await loadCatalog();
+      if (!freshCatalog) return null;
+      const freshItem = flattenCatalogItems(freshCatalog).find((item) => item.id === id) ?? null;
+      if (freshItem) {
+        setItemModal((prev) => (prev.open ? { open: true, editing: freshItem } : prev));
+      }
+      return freshItem;
+    },
+    [loadCatalog],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1155,6 +1170,7 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
           categories={catalog.categories}
           onClose={() => setItemModal({ open: false, editing: null })}
           onUnauthorized={handleUnauthorized}
+          onReloadItem={reloadItemById}
           onSaved={async (msg) => {
             setItemModal({ open: false, editing: null });
             await loadCatalog();

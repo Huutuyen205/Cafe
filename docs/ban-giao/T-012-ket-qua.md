@@ -69,6 +69,26 @@ Không sửa backend, schema, test hay file điều phối (`TASKS.md`, `DECISIO
   - **BUG-014:** Mô phỏng lỗi mạng (`TypeError`) khi bấm `Đăng xuất` → giữ nguyên `/admin/menu`, hiện cảnh báo phiên có thể còn hiệu lực kèm nút `"Thử đăng xuất lại"`; mô phỏng HTTP `500` khi bấm thử lại → giữ nguyên `/admin/menu`, hiện `"Đăng xuất thất bại..."`; bỏ giả lập và bấm `"Thử đăng xuất lại"` → gọi `POST /api/v1/auth/logout` `200` và chuyển về `/login`.
   - Đã đóng tab trình duyệt, dừng sạch `dev:local` và xác nhận `PORT_3217_OPEN=False`, `POSTMASTER_PID_EXISTS=False`.
 
+## Sửa lỗi BUG-015 (`priceVersion` và xử lý `409 PRICE_VERSION_CONFLICT`)
+
+- **Cập nhật frontend thực đơn (`src/components/catalog/catalog-utils.ts`, `src/components/catalog/catalog-modals.tsx`, `src/app/admin/menu/page.tsx`):**
+  - Dùng kiểu `EditItemInput` từ `src/modules/catalog/schemas.ts`. Khi `PATCH /api/v1/catalog/items/:id` có `basePrice` hoặc `sizes` trong diff, tự động gửi kèm `priceVersion` từ bản món lúc mở (hoặc lúc tải lại) hộp thoại.
+  - Không gửi `priceVersion` khi `POST /api/v1/catalog/items` hoặc khi `PATCH` chỉ đổi `name`, `code`, `categoryId`, `status`.
+  - Khi nhận `409 PRICE_VERSION_CONFLICT`, `mapCatalogError` trả mã `PRICE_VERSION_CONFLICT` với thông báo rõ dữ liệu đang mở đã cũ; `ItemModal` khóa nút `Lưu thay đổi`, không tự ghi đè, và hiện nút `Tải lại bản mới nhất` để gọi `reloadItemById()` tải lại snapshot mới nhất (cập nhật giá, kích cỡ và `priceVersion` mới ngay trong hộp thoại) rồi cho phép sửa tiếp và lưu.
+  - Giữ nguyên toàn bộ hành vi `BUG-012..014`.
+
+### Lệnh và bằng chứng kiểm thử BUG-015
+
+- `npm run lint`: Đạt (0 cảnh báo, 0 lỗi trên 59 file, `140ms`).
+- `npm run typecheck`: Đạt (`prisma generate && next typegen && tsc --noEmit`, mã thoát 0).
+- Kiểm thử thật trên trình duyệt Orca với `npm run dev:local -- --port 3217` (`.local-db`), dùng món thử riêng `B15_151924` (`30.000 đ`, cỡ `M +0 đ` và `L +5.000 đ`):
+  - **POST không gửi `priceVersion`:** `POST /api/v1/catalog/items` → `201`, `hasPv=false`.
+  - **Đổi tên và báo hết không đụng `priceVersion`:** Báo hết / mở còn hàng nhanh và `PATCH` chỉ đổi tên (`Món thử BUG-015 đổi tên`) đều thành công; `priceVersion` giữ nguyên (`PV_UNCHANGED_AFTER_STOCK_AND_RENAME=True`).
+  - **Xung đột đồng thời OWNER vs MANAGER:** MANAGER mở sửa `B15_151924` (giữ `priceVersion` cũ); OWNER đồng thời cập nhật phụ thu cỡ `L` thành `10.000 đ` và thêm cỡ `XL` (`+15.000 đ`) → `200`, `priceVersion` đổi mới. MANAGER sửa tên cỡ `M` → `M-nhỏ` trên form cũ rồi lưu → gửi `PATCH` với `["sizes","priceVersion"]`, nhận `409` (`"Giá hoặc kích cỡ đã thay đổi. Vui lòng tải lại món trước khi sửa."`), nút `Lưu thay đổi` bị khóa và máy chủ vẫn giữ nguyên `["M:0","L:10000","XL:15000"]`.
+  - **Tải lại bản mới và lưu thành công:** MANAGER bấm `Tải lại bản mới nhất` → hộp thoại nạp đủ `M (0)`, `L (10000)`, `XL (15000)`, hiện thông báo xanh và mở lại nút lưu; MANAGER đổi `M` → `M-nhỏ` rồi lưu → `PATCH 200` kèm `priceVersion` mới, bảng hiển thị đủ `M-nhỏ (+0 đ)`, `L (+10.000 đ)`, `XL (+15.000 đ)`.
+  - **Lưu trữ món thử (không xóa dữ liệu):** Chuyển `B15_151924` sang `ARCHIVED` → `PATCH 200` chỉ gửi `["status"]` (không gửi `priceVersion`), hiển thị `Ngừng bán` / `Đã ngừng bán`.
+  - Đã đóng tab trình duyệt, dừng sạch `dev:local` và xác nhận `PORT_3217_OPEN=False`, `POSTMASTER_PID_EXISTS=False`.
+
 ## Chưa làm và rủi ro
 
 - Phần chưa thử trực tiếp trên mạng chậm giả lập: chưa cố ý tạo độ trễ ngược chiều giữa hai lượt `GET /api/v1/catalog` song song trên trình duyệt (đã rà mã xác nhận `loadSeqRef` + `AbortController` hủy lượt cũ và bỏ qua phản hồi sai số thứ tự), và chưa chạy riêng ca song song cho topping (dùng cùng cơ chế diff `PATCH` không gửi `status` như `ItemModal`).
@@ -89,3 +109,5 @@ Không sửa backend, schema, test hay file điều phối (`TASKS.md`, `DECISIO
 ## Kết luận kiểm tra chéo của Codex ngày 22/12/2026
 
 Đồng ý commit cục bộ. Codex đã rà mã, đối chiếu kết quả thử trình duyệt của Antigravity và đóng BUG-012 đến BUG-014. Lệnh node --import tsx kiểm tra parseVndInput qua 9/9 trường hợp. Sau sửa, npm run check trả mã 0, lint và typecheck thành công, 8/8 kiểm thử đơn vị và 21/21 tích hợp, build 19/19 trang. Chưa thử riêng việc hai yêu cầu đọc trả về ngược thứ tự và cập nhật topping đồng thời. Đã ghi DEC-018, DEC-019, cập nhật BUGS.md, TASKS.md, TIEN-DO.md và bảng truy vết trong YEU-CAU-V1.md.
+
+Codex đã review giao diện BUG-015 và chạy npm run check sau khi ghép hai phần. Mã thoát 0, lint và typecheck thành công, 8/8 đơn vị, 23/23 tích hợp và 19/19 trang được tạo. Claude đã kiểm tra độc lập mã và đồng ý đóng BUG-015. Khi tải lại, dữ liệu nhập dở sẽ được thay bằng bản mới.

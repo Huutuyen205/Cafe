@@ -1,7 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { CategoryInput, ItemInput, ModifierDto, ModifierInput } from '@/modules/catalog/schemas';
+import type {
+  CategoryInput,
+  EditItemInput,
+  ItemInput,
+  ModifierDto,
+  ModifierInput,
+} from '@/modules/catalog/schemas';
 import {
   CATEGORY_STATUS_LABELS,
   ITEM_STATUS_LABELS,
@@ -21,6 +27,7 @@ import {
 function ModalFrame({
   title,
   saving,
+  submitDisabled = false,
   onClose,
   onSubmit,
   submitLabel,
@@ -28,6 +35,7 @@ function ModalFrame({
 }: {
   title: string;
   saving: boolean;
+  submitDisabled?: boolean;
   onClose: () => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   submitLabel: string;
@@ -105,7 +113,7 @@ function ModalFrame({
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || submitDisabled}
             className="min-h-[44px] px-5 rounded-xl text-[14px] font-bold cursor-pointer disabled:opacity-60"
             style={{
               backgroundColor: 'var(--color-brand-primary)',
@@ -316,23 +324,26 @@ export function ItemModal({
   categories,
   onClose,
   onUnauthorized,
+  onReloadItem,
   onSaved,
 }: {
   editing: FlattenedItem | null;
   categories: CategoryDto[];
   onClose: () => void;
   onUnauthorized: () => void;
+  onReloadItem?: (id: string) => Promise<FlattenedItem | null>;
   onSaved: (message: string) => Promise<void>;
 }) {
-  const defaultCategoryId = editing?.categoryId ?? categories[0]?.id ?? '';
-  const [code, setCode] = useState(editing?.code ?? '');
-  const [name, setName] = useState(editing?.name ?? '');
+  const [baseItem, setBaseItem] = useState<FlattenedItem | null>(editing);
+  const defaultCategoryId = baseItem?.categoryId ?? categories[0]?.id ?? '';
+  const [code, setCode] = useState(baseItem?.code ?? '');
+  const [name, setName] = useState(baseItem?.name ?? '');
   const [categoryId, setCategoryId] = useState(defaultCategoryId);
-  const [basePrice, setBasePrice] = useState(editing ? String(editing.basePrice) : '');
-  const [status, setStatus] = useState<ItemStatus>(editing?.status ?? 'AVAILABLE');
+  const [basePrice, setBasePrice] = useState(baseItem ? String(baseItem.basePrice) : '');
+  const [status, setStatus] = useState<ItemStatus>(baseItem?.status ?? 'AVAILABLE');
   const [sizes, setSizes] = useState<EditableSizeRow[]>(() =>
-    editing
-      ? editing.sizes.map((s) => ({
+    baseItem
+      ? baseItem.sizes.map((s) => ({
           localKey: s.id,
           id: s.id,
           name: s.name,
@@ -343,6 +354,9 @@ export function ItemModal({
   );
   const nextKeyRef = useRef(1);
   const [error, setError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
+  const [priceConflict, setPriceConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [codeError, setCodeError] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -384,9 +398,47 @@ export function ItemModal({
     updateSizeRow(row.localKey, { status: 'ACTIVE' });
   };
 
+  const handleReloadLatest = async () => {
+    if (!baseItem || !onReloadItem) return;
+    setReloading(true);
+    setInfoNotice(null);
+    try {
+      const fresh = await onReloadItem(baseItem.id);
+      if (!fresh) {
+        setError('Không tải được bản mới nhất của món. Vui lòng thử lại.');
+        return;
+      }
+      setBaseItem(fresh);
+      setCode(fresh.code);
+      setName(fresh.name);
+      setCategoryId(fresh.categoryId);
+      setBasePrice(String(fresh.basePrice));
+      setStatus(fresh.status);
+      setSizes(
+        fresh.sizes.map((s) => ({
+          localKey: s.id,
+          id: s.id,
+          name: s.name,
+          extraPrice: String(s.extraPrice),
+          status: s.status,
+        })),
+      );
+      setPriceConflict(false);
+      setError(null);
+      setCodeError(false);
+      setInfoNotice('Đã tải bản mới nhất của món (bao gồm giá và kích cỡ mới). Vui lòng kiểm tra rồi sửa tiếp.');
+    } catch {
+      setError('Lỗi kết nối khi tải bản mới nhất. Vui lòng thử lại.');
+    } finally {
+      setReloading(false);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (priceConflict) return;
     setError(null);
+    setInfoNotice(null);
     setCodeError(false);
 
     const normalizedCode = code.trim().toUpperCase();
@@ -451,19 +503,19 @@ export function ItemModal({
       });
     }
 
-    let payload: ItemInput | Partial<ItemInput>;
-    if (editing) {
-      const diff: Partial<ItemInput> = {};
-      if (normalizedCode !== editing.code) diff.code = normalizedCode;
-      if (trimmedName !== editing.name) diff.name = trimmedName;
-      if (categoryId !== editing.categoryId) diff.categoryId = categoryId;
-      if (parsedBase !== editing.basePrice) diff.basePrice = parsedBase;
-      if (status !== editing.status) diff.status = status;
+    let payload: ItemInput | EditItemInput;
+    if (baseItem) {
+      const diff: EditItemInput = {};
+      if (normalizedCode !== baseItem.code) diff.code = normalizedCode;
+      if (trimmedName !== baseItem.name) diff.name = trimmedName;
+      if (categoryId !== baseItem.categoryId) diff.categoryId = categoryId;
+      if (parsedBase !== baseItem.basePrice) diff.basePrice = parsedBase;
+      if (status !== baseItem.status) diff.status = status;
 
       const sizesChanged =
-        payloadSizes.length !== editing.sizes.length ||
+        payloadSizes.length !== baseItem.sizes.length ||
         payloadSizes.some((next, idx) => {
-          const prev = editing.sizes[idx];
+          const prev = baseItem.sizes[idx];
           return (
             !prev ||
             next.id !== prev.id ||
@@ -480,6 +532,9 @@ export function ItemModal({
         setError('Chưa có thay đổi nào để lưu.');
         return;
       }
+      if (diff.basePrice !== undefined || diff.sizes !== undefined) {
+        diff.priceVersion = baseItem.priceVersion;
+      }
       payload = diff;
     } else {
       payload = {
@@ -494,9 +549,9 @@ export function ItemModal({
 
     setSaving(true);
     try {
-      const endpoint = editing ? `/api/v1/catalog/items/${editing.id}` : '/api/v1/catalog/items';
+      const endpoint = baseItem ? `/api/v1/catalog/items/${baseItem.id}` : '/api/v1/catalog/items';
       const res = await fetch(endpoint, {
-        method: editing ? 'PATCH' : 'POST',
+        method: baseItem ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify(payload),
@@ -511,12 +566,15 @@ export function ItemModal({
         if (mapped.code === 'CODE_TAKEN') {
           setCodeError(true);
         }
+        if (mapped.code === 'PRICE_VERSION_CONFLICT') {
+          setPriceConflict(true);
+        }
         setError(mapped.message);
         setSaving(false);
         return;
       }
       await onSaved(
-        editing ? `Đã cập nhật món "${trimmedName}" (${normalizedCode}).` : `Đã thêm món "${trimmedName}" (${normalizedCode}).`,
+        baseItem ? `Đã cập nhật món "${trimmedName}" (${normalizedCode}).` : `Đã thêm món "${trimmedName}" (${normalizedCode}).`,
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Vui lòng thử lưu lại.');
@@ -526,23 +584,53 @@ export function ItemModal({
 
   return (
     <ModalFrame
-      title={editing ? `Sửa món (${editing.code})` : 'Thêm món mới'}
-      saving={saving}
+      title={baseItem ? `Sửa món (${baseItem.code})` : 'Thêm món mới'}
+      saving={saving || reloading}
+      submitDisabled={priceConflict}
       onClose={onClose}
       onSubmit={(e) => void handleSubmit(e)}
-      submitLabel={editing ? 'Lưu thay đổi' : 'Tạo món'}
+      submitLabel={baseItem ? 'Lưu thay đổi' : 'Tạo món'}
     >
       {error && (
         <div
           role="alert"
-          className="rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold"
+          className="rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold space-y-2.5"
           style={{
             backgroundColor: 'var(--color-status-danger-subtle)',
             borderColor: 'var(--color-status-danger)',
             color: 'var(--color-status-danger-text)',
           }}
         >
-          {error}
+          <p>{error}</p>
+          {priceConflict && baseItem && onReloadItem && (
+            <button
+              type="button"
+              disabled={reloading}
+              onClick={() => void handleReloadLatest()}
+              className="min-h-[44px] px-4 rounded-xl border text-[13px] font-bold cursor-pointer disabled:opacity-50"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-status-danger)',
+                color: 'var(--color-status-danger-text)',
+              }}
+            >
+              {reloading ? 'Đang tải bản mới...' : 'Tải lại bản mới nhất'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {infoNotice && (
+        <div
+          role="status"
+          className="rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold"
+          style={{
+            backgroundColor: 'var(--color-status-success-subtle)',
+            borderColor: 'var(--color-status-success)',
+            color: 'var(--color-status-success-text)',
+          }}
+        >
+          {infoNotice}
         </div>
       )}
 
@@ -566,8 +654,8 @@ export function ItemModal({
             id="item-code"
             type="text"
             required
-            autoFocus={!editing}
-            disabled={saving}
+            autoFocus={!baseItem}
+            disabled={saving || reloading}
             value={code}
             onChange={(e) => {
               setCode(e.target.value.toUpperCase());
@@ -617,8 +705,8 @@ export function ItemModal({
           id="item-name"
           type="text"
           required
-          autoFocus={Boolean(editing)}
-          disabled={saving}
+          autoFocus={Boolean(baseItem)}
+          disabled={saving || reloading}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="vd: Cà phê sữa đá"

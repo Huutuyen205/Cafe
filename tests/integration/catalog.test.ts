@@ -63,11 +63,12 @@ it('TC-008 validates money, handles concurrent duplicate codes and preserves omi
   const context = at(created.id);
   const first = created.sizes[0];
   const other = await (await item(body(dish('CF02')))).json();
-  const invalid = await edit(body({ basePrice: 123, sizes: [other.sizes[0]] }), context);
+  const priceVersion = created.priceVersion;
+  const invalid = await edit(body({ priceVersion, basePrice: 123, sizes: [other.sizes[0]] }), context);
   expect(invalid.status).toBe(400);
   expect((await db.menuItem.findUniqueOrThrow({ where: { id: created.id } })).basePrice).toBe(35000);
-  expect((await edit(body({ sizes: [first, first] }), context)).status).toBe(400);
-  const saved = await edit(body({ basePrice: 0, sizes: [first] }), context);
+  expect((await edit(body({ priceVersion, sizes: [first, first] }), context)).status).toBe(400);
+  const saved = await edit(body({ priceVersion, basePrice: 0, sizes: [first] }), context);
   expect(saved.status).toBe(200);
   expect((await saved.json()).sizes).toContainEqual(expect.objectContaining({ status: 'INACTIVE' }));
   expect((await edit(body({ name: 'Mới' }), context)).status).toBe(200);
@@ -80,19 +81,64 @@ it('TC-008 swaps size names atomically and rolls back duplicate sizes or overflo
   const context = at(created.id);
   const [m, l] = created.sizes;
   const swapped = [{ ...m, name: 'L' }, { ...l, name: 'M' }];
-  expect((await (await edit(body({ sizes: swapped }), context)).json()).sizes).toEqual(swapped);
+  const saved = await (await edit(body({ priceVersion: created.priceVersion, sizes: swapped }), context)).json();
+  expect(saved.sizes).toEqual(swapped);
+  const priceVersion = saved.priceVersion;
   const events: string[] = [];
   const off = subscribe(event => events.push(event));
   try {
-    const clash = await edit(body({ name: 'Rollback', sizes: [{ ...m, name: 'X' }, { ...l, name: 'x' }] }), context);
+    const clash = await edit(body({ priceVersion, name: 'Rollback', sizes: [{ ...m, name: 'X' }, { ...l, name: 'x' }] }), context);
     expect(clash.status).toBe(409);
     expect((await clash.json()).error.code).toBe('NAME_TAKEN');
-    expect((await edit(body({ basePrice: 2147483647 }), context)).status).toBe(400);
+    expect((await edit(body({ priceVersion, basePrice: 2147483647 }), context)).status).toBe(400);
     expect(events).toEqual([]);
     expect(await db.menuItem.findUnique({ where: { id: created.id } })).toMatchObject({ name: 'Cà phê', basePrice: 35000 });
-    expect((await edit(body({ sizes: [] }), context)).status).toBe(200);
+    expect((await edit(body({ priceVersion, sizes: [] }), context)).status).toBe(200);
     expect(await db.sizeOption.count({ where: { menuItemId: created.id, status: 'INACTIVE' } })).toBe(2);
   } finally { off(); }
+});
+
+it('BUG-015 stale size edits cannot revert another price or deactivate a new size', async () => {
+  jar.token = tokens.MANAGER!;
+  const original = await (await item(body({ ...dish('CONCURRENT'), sizes: [
+    { name: 'M', extraPrice: 0 }, { name: 'L', extraPrice: 5000 },
+  ] }))).json();
+  const context = at(original.id);
+  const [m, l] = original.sizes;
+  jar.token = tokens.OWNER!;
+  const saved = await edit(body({ priceVersion: original.priceVersion,
+    sizes: [m, { ...l, extraPrice: 8000 }, { name: 'XL', extraPrice: 12000 }] }), context);
+  expect(saved.status).toBe(200);
+  jar.token = tokens.MANAGER!;
+  const events: string[] = [];
+  const off = subscribe(event => events.push(event));
+  try {
+    const stale = await edit(body({ priceVersion: original.priceVersion, name: 'Stale',
+      sizes: [{ ...m, name: 'Medium' }, l] }), context);
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe('PRICE_VERSION_CONFLICT');
+    expect(events).toEqual([]);
+    const current = await db.sizeOption.findMany({ where: { menuItemId: original.id, status: 'ACTIVE' }, orderBy: { extraPrice: 'asc' } });
+    expect(current.map(s => [s.name, s.extraPrice])).toEqual([['M', 0], ['L', 8000], ['XL', 12000]]);
+    expect((await db.menuItem.findUniqueOrThrow({ where: { id: original.id } })).name).toBe(original.name);
+  } finally { off(); }
+});
+
+it('BUG-015 exactly one concurrent price edit wins, stock updates stay independent', async () => {
+  jar.token = tokens.OWNER!;
+  const created = await (await item(body(dish('PRICE')))).json();
+  const context = at(created.id);
+  const { priceVersion } = created;
+  for (const invalid of [{ sizes: [] }, { basePrice: 0 }, { priceVersion }])
+    expect((await edit(body(invalid), context)).status).toBe(400);
+  expect((await stock(body({ available: false }), context)).status).toBe(200);
+  const results = await Promise.all([40000, 42000].map(basePrice => edit(body({ priceVersion, basePrice }), context)));
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  const winner = await results.find(r => r.status === 200)!.json();
+  expect(winner.status).toBe('OUT_OF_STOCK');
+  expect(winner.priceVersion).not.toBe(priceVersion);
+  const menu = await (await read(true)).json();
+  expect(JSON.stringify(menu)).toContain(winner.priceVersion);
 });
 
 it('TC-009/010, TC-033 stock changes notify after commit, archive blocks KDS, hidden groups stay private', async () => {

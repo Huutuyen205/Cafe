@@ -41,6 +41,8 @@ O = OWNER, M = MANAGER, C = CASHIER, B = BARISTA.
 
 ### Thực đơn và bàn
 
+Theo DEC-021, mỗi món trong GET /catalog?includeArchived=1 và phản hồi tạo, sửa món có thêm priceVersion. PATCH món phải gửi priceVersion cùng basePrice hoặc sizes khi sửa một trong hai trường này. Lấy giá trị từ bản đã mở để chỉnh sửa. Không gửi nếu chỉ đổi trường khác. Thiếu phiên bản khi sửa giá hoặc cỡ trả 400. Nếu giá hoặc danh sách cỡ đã thay đổi, trả 409 PRICE_VERSION_CONFLICT, không lưu bất kỳ trường nào. Giao diện báo xung đột, cho tải lại và sửa trên bản mới. Không tự gửi lại bản cũ.
+
 | Mã | API | Quyền | Vào / ra / lỗi riêng |
 |---|---|---|---|
 | API-10 | `GET /catalog` (`?includeArchived=1` chỉ O, M) | O M C B | `{ categories: [{ id, name, status, sortOrder, items: [{ id, code, name, basePrice, status, sizes: [{ id, name, extraPrice, status }] }] }], modifiers: [{ id, name, price, status }] }` |

@@ -11,3 +11,4 @@
 | 7 | Xem 4 cảnh báo bảo mật mức cao của `npm audit` | Bản sửa npm đề xuất cần `--force` | Sẽ phân tích ở Giai đoạn 5 |
 | 8 | Tự chạy luồng chính một lần sau UAT | Quy trình yêu cầu người thật | Chốt G4 |
 | 9 | Giữ việc dùng dịch vụ trả phí, thay đổi tệp ngoài workspace, dùng DB bên ngoài và các thao tác Git reset cứng, clean hoặc ép buộc ngoài phạm vi phiên này | Hoàng đã loại trừ | Chỉ kiểm thử với PostgreSQL trong workspace, không thực hiện mục 2 trong phiên này |
+| 10 | Nếu từng dùng seed cũ ngoài máy thử, thay thông tin đăng nhập và PIN liên quan | Lịch sử Git có giá trị mặc định cũ, chưa xác minh đã sử dụng ở đâu | Không truy cập hệ thống ngoài workspace hoặc sửa lịch sử Git |

@@ -89,6 +89,14 @@ export function mapCatalogError(
       message: 'Tên này đã được sử dụng. Vui lòng chọn tên khác.',
     };
   }
+  if (code === 'PRICE_VERSION_CONFLICT') {
+    return {
+      code: 'PRICE_VERSION_CONFLICT',
+      message:
+        serverMessage ||
+        'Giá hoặc kích cỡ của món đã được cập nhật ở phiên khác. Dữ liệu đang mở đã cũ — vui lòng tải lại bản mới nhất trước khi sửa tiếp.',
+    };
+  }
   if (code === 'ITEM_ARCHIVED') {
     return {
       code: 'ITEM_ARCHIVED',

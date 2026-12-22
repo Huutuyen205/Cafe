@@ -17,7 +17,7 @@ API-10 đến API-13 cho danh mục, món, kích cỡ, topping và báo còn ho�
 
 ## Chưa làm và rủi ro
 
-TC-006, TC-008 đến TC-010 và TC-033 mới kiểm phần API thực đơn. T-012 kiểm màn hình SCR-06 ở 390px và 1280px. T-020 kiểm từ chối đơn khi hết hàng và ảnh chụp hóa đơn. T-030 nối API-43 và đo độ trễ đồng bộ. Chưa xác minh đồng bộ giữa các tiến trình. Phân quyền và giá chờ Claude review.
+TC-006, TC-008 đến TC-010 và TC-033 mới kiểm phần API thực đơn. T-012 kiểm màn hình SCR-06 ở 390px và 1280px. T-020 kiểm từ chối đơn khi hết hàng và ảnh chụp hóa đơn. T-030 nối API-43 và đo độ trễ đồng bộ. Chưa xác minh đồng bộ giữa các tiến trình. Claude đã duyệt phân quyền và giá.
 
 ## Cần người nhận chú ý
 
@@ -26,3 +26,7 @@ Dùng kiểu CatalogDto trong schemas.ts. Quản trị tải GET /api/v1/catalog
 ## Kết quả kiểm tra chéo ngày 22/12/2026
 
 Antigravity đồng ý commit cục bộ. Chạy độc lập `npm run lint` không lỗi, `npm run test:unit` qua 8/8 và `npm run test:integration` qua 21/21 với 3 migration. Vitest vẫn cảnh báo đóng tiến trình chậm, mã thoát 0. Khi mở lại kích cỡ ở T-012 phải gửi rõ `status: ACTIVE` cùng id cũ. Nếu bỏ trường này, API giữ nguyên trạng thái. Các điểm còn lại gồm thông báo lỗi theo trường, giới hạn độ dài dữ liệu, kiểm tra ký tự rỗng trong đường dẫn và bổ sung ca JSON hỏng.
+
+## Sửa BUG-015 sau review của Claude
+
+Codex cập nhật src/modules/catalog/schemas.ts, service.ts, tests/integration/catalog.test.ts và hợp đồng API theo DEC-021. Trước sửa, npm run test:integration -- catalog -t BUG-015 nhận 200 thay vì 409. Sau sửa, npm run lint, npm run typecheck và npm test trả mã 0, qua 8/8 đơn vị và 23/23 tích hợp. Đã giữ nguyên các tiêu chí kiểm thử cũ, bổ sung mã phiên bản vào đầu vào theo hợp đồng mới. Antigravity đã gửi priceVersion khi sửa giá hoặc kích cỡ. Claude xác nhận đóng BUG-015 sau review lại.

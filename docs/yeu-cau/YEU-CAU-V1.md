@@ -65,7 +65,7 @@ Khi mâu thuẫn, nguồn mới hơn thắng. Các điểm mâu thuẫn đã x�
 | BR-17 | Không xóa cứng đơn `PAID`, ca `CLOSED`, `AuditLog`: chặn ở service và trigger | INV-6, AD-8 | Confirmed |
 | BR-18 | Gửi lặp cùng `idempotencyKey` trả lại kết quả cũ, không tạo bản ghi thứ hai. Cùng khóa khác nội dung thì từ chối | AD-5 | Confirmed |
 | BR-19 | Sai PIN 5 lần khóa 5 phút, ghi AuditLog | AD-4 | Confirmed |
-| BR-20 | Sai mật khẩu 5 lần khóa đăng nhập tên đó 5 phút | BR-14 cũ | Assumption |
+| BR-20 | Sai mật khẩu 5 lần khóa đăng nhập tên đó 5 phút | DEC-020 | Assumption |
 | BR-21 | Ngày kinh doanh 00:00 đến 23:59 giờ Việt Nam. Doanh thu tính theo lúc thu tiền | PRD | Confirmed |
 | BR-22 | V1 không hoàn tiền đơn đã thu | PRD không nêu | Open Question OQ-4 |
 
@@ -130,7 +130,7 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 
 | FR | BR | Màn hình | API | Test | Trạng thái |
 |---|---|---|---|---|---|
-| E01-REQ-01..07 | BR-19, 20 | SCR-01, SCR-08 | API-01..07 | | Có code, chưa chạy với DB |
+| E01-REQ-01..07 | BR-19, 20 | SCR-01, SCR-08 | API-01..07 | TC-001..007 | Đã thử PostgreSQL cục bộ, xem phiếu T-010 |
 | E01-REQ-08..10 | BR-07, 08 | SCR-06 | API-10..13 | TC-006, 008..010, 033 | T-011 và T-012 đã thử API và SCR-06 ở 390px, 1280px. Còn đối chiếu đơn cũ và đồng bộ ở T-020, T-030 |
 | E01-REQ-11..12 | BR-10 | SCR-02, SCR-07 | API-14..16 | | Chưa làm |
 | E02-REQ-01..04, 11 | BR-01, 03, 07..10, 18 | SCR-02, SCR-03 | API-20..23 | | Chưa làm |

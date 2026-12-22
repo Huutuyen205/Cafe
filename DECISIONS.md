@@ -23,3 +23,14 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-017 | 2026-12-22 | Phạm vi xem thực đơn | Hiện mọi trạng thái / lọc theo mục đích | Mặc định ẩn nhóm HIDDEN, món ARCHIVED, cỡ INACTIVE. Vẫn hiện món và topping hết hàng. Quản trị dùng includeArchived=1 để xem đủ | Phù hợp SCR-05 và SCR-06 | Codex (Assumption) |
 | DEC-018 | 2026-12-22 | Điều hướng quản trị | Hiện tất cả / chỉ hiện trang đã có | Hiện thực đơn, nhân sự, POS, KDS. Bổ sung trang khác khi triển khai | Tránh liên kết hỏng | Codex (Assumption) |
 | DEC-019 | 2026-12-22 | Mở lại kích cỡ | Tạo mới / giữ id | Gửi lại id và trạng thái ACTIVE khi mở lại. Nếu sửa danh sách, gửi đủ cả cỡ ngừng dùng với INACTIVE | Khớp DEC-016 và giữ lịch sử | Codex (Assumption) |
+| DEC-020 | 2026-12-22 | BR-20 ghi 5 phút còn BR-14 cũ ghi 15 phút | 5 / 15 phút | Tạm giữ 5 phút như BR-20 hiện hành cho mật khẩu, tách khỏi khóa PIN | PRD chỉ nói rõ thời gian khóa PIN, không suy diễn là đã duyệt cho mật khẩu | Codex (Assumption) |
+| DEC-021 | 2026-12-22 | BUG-015 sửa giá hoặc kích cỡ từ dữ liệu cũ | Mốc giờ / mã phiên bản theo nội dung | Dùng priceVersion từ giá gốc và đủ các cỡ. Chỉ yêu cầu khi PATCH giá gốc hoặc danh sách cỡ | Không phụ thuộc độ chính xác của đồng hồ và không xung đột khi chỉ báo hết hàng | Codex (Assumption) |
+
+## Đối chiếu giả định sau review của Claude ngày 22/12/2026
+
+- DEC-004, 010 và A-05 khác nhau về thư viện. Giữ nguyên gói PostgreSQL cục bộ đã có. Không coi giả định là phê duyệt thêm thư viện. Chưa cài Playwright hoặc qrcode. Rà lại trước T-021.
+- DEC-011 và hợp đồng API mục 6.3 bảo toàn tạm tính khi gỡ giảm giá, còn E02-REQ-07 ghi tổng tiền không đổi. Cần phân biệt tổng trước giảm và số phải thu khi kiểm tra T-022.
+- DEC-012 có rủi ro lộ tiền két qua API-22 và API-55 trái mục đích AD-7. Rà theo vai, thời điểm mở và chốt ca ở T-020 và T-040 trước khi nghiệm thu.
+- DEC-013 và hợp đồng API mục 6.3 dùng 1,5 giây cho KDS trong khi E03-REQ-06, AD-6, đặc tả và TC-034 ghi 2 giây. Khi làm T-030 phải phân biệt chu kỳ tải và thời gian hiển thị thực tế.
+- DEC-014 theo hợp đồng API mục 6.4 thay cho vai runtime riêng của thiết kế dữ liệu. TC-046 vẫn nhắc vai này. DEC-006 có MERGED theo BR-11 dù PRD chưa nêu. DEC-018 bổ sung điều hướng tại T-014 và T-041.
+- Claude chưa thấy mâu thuẫn với DEC-003, 005, 007, 008, 009, 015, 016, 017, 019. Chưa kiểm tra Supabase.

@@ -9,9 +9,9 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-003 | Tất cả | Hợp đồng API (G2) | Claude | Codex | | T-002 | Xong |
 | T-004 | Tất cả | Đặc tả màn hình, quy ước giao diện (G2) | Antigravity | Claude | | T-002 | Xong |
 | T-005 | Tất cả | Thiết kế dữ liệu, kế hoạch test (G2) | Codex | Claude | | T-003 | Xong |
-| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Antigravity | Antigravity | T-005 | Xong phần kỹ thuật · Chờ Claude review phần phân quyền và bảo mật |
-| T-011 | E01-REQ-08..10 | Thực đơn: API | Codex | Antigravity | Antigravity | T-010 | Xong phần kỹ thuật · Chờ Claude review phân quyền và giá |
-| T-012 | E01-REQ-08..10 | Thực đơn: màn hình | Antigravity | Codex | Antigravity (trình duyệt), Codex (tự động) | T-011 | Xong phần kỹ thuật · Chờ Claude review phân quyền và giá |
+| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Antigravity | Antigravity | T-005 | Xong · Claude đã review, theo dõi BUG-016..018 |
+| T-011 | E01-REQ-08..10 | Thực đơn: API | Codex | Antigravity | Antigravity | T-010 | Xong |
+| T-012 | E01-REQ-08..10 | Thực đơn: màn hình | Antigravity | Codex | Antigravity (trình duyệt), Codex (tự động) | T-011 | Xong |
 | T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Antigravity | T-010 | Chờ |
 | T-014 | E01-REQ-11..12 | Khu vực, bàn: màn hình | Antigravity | Codex | Codex | T-013 | Chờ |
 | T-020 | E02-REQ-01..04, 08; E04-REQ-01 | Mở ca, tạo đơn, thêm món, thu tiền: API | Codex | Claude | Antigravity | T-011, T-013 | Chờ |

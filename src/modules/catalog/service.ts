@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@/generated/prisma/client';
 import { getDb } from '@/server/db';
 import { AppError } from '@/server/errors';
 import { publish } from '@/server/events';
 import type { AuthenticatedContext } from '@/server/session';
-import type { CatalogDto, CategoryInput, ItemInput, ModifierInput } from './schemas';
+import type { CatalogDto, CategoryInput, EditItemInput, ItemInput, ModifierInput } from './schemas';
 
 type Tx = Prisma.TransactionClient;
 const categoryFields = { id: true, name: true, sortOrder: true, status: true } as const;
@@ -18,7 +18,10 @@ const itemFields = (all: boolean) => ({
   },
 } as const satisfies Prisma.MenuItemSelect);
 function itemDto({ sizeOptionMenuItemIdRows: sizes, ...item }: Prisma.MenuItemGetPayload<{ select: ReturnType<typeof itemFields> }>) {
-  return { ...item, sizes };
+  // Use the ordered price snapshot, independent of stock changes and clock precision.
+  const snapshot = [item.id, item.basePrice, sizes.map(s => [s.id, s.name, s.extraPrice, s.status])];
+  const priceVersion = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+  return { ...item, sizes, priceVersion };
 }
 
 export async function catalog(all: boolean): Promise<CatalogDto> {
@@ -112,9 +115,14 @@ export async function createItem(tx: Tx, { sizes, ...data }: ItemInput) {
   return writeItem(tx, () => tx.menuItem.create({ data, select: { id: true } }), sizes);
 }
 
-export async function updateItem(tx: Tx, { sizes, ...data }: Partial<ItemInput>, id: string) {
+export async function updateItem(tx: Tx, { sizes, priceVersion, ...data }: EditItemInput, id: string) {
   if (data.categoryId) await checkCategory(tx, data.categoryId);
-  // Also serialize updates that only replace sizes.
+  if (sizes !== undefined || data.basePrice !== undefined) {
+    await tx.$queryRaw`SELECT id FROM menu_items WHERE id=${id} FOR UPDATE`;
+    const current = await tx.menuItem.findUniqueOrThrow({ where: { id }, select: itemFields(true) });
+    if (priceVersion !== itemDto(current).priceVersion)
+      throw new AppError(409, 'PRICE_VERSION_CONFLICT', 'Giá hoặc kích cỡ đã thay đổi. Vui lòng tải lại món trước khi sửa.');
+  }
   return writeItem(tx, () => tx.menuItem.update({
     where: { id }, data: { ...data, updatedAt: new Date() }, select: { id: true },
   }), sizes);
