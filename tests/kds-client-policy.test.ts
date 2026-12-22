@@ -2,15 +2,19 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   chunkItemIds,
   collectUnackedItemIds,
+  collectVoidedItemIds,
   computeClockOffsetMs,
   countKdsQueueStats,
   createCoalescedReloader,
   createKdsAdvanceGuard,
+  detectNewlyVoidedItems,
   findNewActiveTicketKeys,
   formatElapsedMmSs,
+  formatKdsVoidAnnouncement,
   formatShortOrderCode,
   getElapsedSeconds,
   getKdsConnectionAnnouncement,
+  getLatestVoidedAtIso,
   getNextItemAction,
   getNextVoidExpiryDelayMs,
   getServerNowMs,
@@ -18,11 +22,17 @@ import {
   getTicketBatchAction,
   getTicketUrgency,
   getVisibleKdsTickets,
+  getVoidRemainingSeconds,
   isVoidedItemExpired,
   KDS_ACTION_COOLDOWN_MS,
   KDS_VOID_VISIBLE_MS,
+  readKdsSoundPreference,
+  reconcileOffscreenNewTickets,
+  resolveKdsSoundStatus,
   shouldPollOutOfStockDrawer,
+  snapshotItemStatuses,
   ticketKey,
+  writeKdsSoundPreference,
 } from '@/modules/kds/client-policy';
 import type { KdsItem, KdsTicket } from '@/modules/kds/schemas';
 
@@ -504,5 +514,180 @@ describe('OutOfStock drawer fallback polling (BUG-050) & KDS live announcement (
     expect(getKdsConnectionAnnouncement(false, 'open')).toBe(online);
     expect(online).not.toMatch(/\d{2}:\d{2}:\d{2}/);
     expect(fallback).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+  });
+});
+
+describe('KDS newly-voided item detection (BUG-062)', () => {
+  const nowMs = Date.parse('2026-12-23T08:05:00.000Z');
+  const recentVoidIso = '2026-12-23T08:04:55.000Z';
+  const expiredVoidIso = '2026-12-23T07:50:00.000Z';
+
+  it('never alerts existing voided items on initial load / page reload', () => {
+    const existingVoidTicket = makeTicket({
+      orderId: 'o1',
+      items: [makeItem({ id: 'i-void', status: 'VOIDED', voidedAt: recentVoidIso, acked: true })],
+    });
+    const alerts = detectNewlyVoidedItems({
+      previousItemStatuses: new Map(),
+      notifiedVoidIds: new Set(),
+      nextTickets: [existingVoidTicket],
+      serverNowMs: nowMs,
+      isInitialLoad: true,
+    });
+    expect(alerts).toEqual([]);
+    expect(collectVoidedItemIds([existingVoidTicket]).has('i-void')).toBe(true);
+  });
+
+  it('distinguishes IN_PROGRESS vs QUEUED voided items and formats announcement', () => {
+    const prevTickets = [
+      makeTicket({
+        orderId: 'o1',
+        orderCode: 'ORD-20261223-0676',
+        tableName: 'B16',
+        items: [
+          makeItem({ id: 'i-prog', name: 'Trà vải', sizeName: 'L', status: 'IN_PROGRESS' }),
+          makeItem({ id: 'i-wait', name: 'Bánh chuối', sizeName: null, status: 'QUEUED' }),
+        ],
+      }),
+    ];
+    const prevStatuses = snapshotItemStatuses(prevTickets);
+    const nextTickets = [
+      makeTicket({
+        orderId: 'o1',
+        orderCode: 'ORD-20261223-0676',
+        tableName: 'B16',
+        items: [
+          makeItem({ id: 'i-prog', name: 'Trà vải', sizeName: 'L', status: 'VOIDED', voidedAt: recentVoidIso, acked: true }),
+          makeItem({ id: 'i-wait', name: 'Bánh chuối', sizeName: null, status: 'VOIDED', voidedAt: recentVoidIso, acked: true }),
+        ],
+      }),
+    ];
+
+    const alerts = detectNewlyVoidedItems({
+      previousItemStatuses: prevStatuses,
+      notifiedVoidIds: new Set(),
+      nextTickets,
+      serverNowMs: nowMs,
+      isInitialLoad: false,
+    });
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toMatchObject({
+      itemId: 'i-prog',
+      tableName: 'B16',
+      orderCode: 'ORD-20261223-0676',
+      itemName: 'Trà vải',
+      wasInProgress: true,
+    });
+    expect(alerts[1]).toMatchObject({
+      itemId: 'i-wait',
+      wasInProgress: false,
+    });
+
+    const speech = formatKdsVoidAnnouncement(alerts);
+    expect(speech).toContain('đang pha');
+    expect(speech).toContain('Bàn B16');
+    expect(speech).toContain('ORD-20261223-0676');
+    expect(speech).toContain('Trà vải (L)');
+  });
+
+  it('dedupes SSE + polling overlaps and stays silent on transfer, split, merge, and expired voids', () => {
+    const voidedTicket = makeTicket({
+      orderId: 'o1',
+      tableName: 'B18', // transferred from B16
+      items: [
+        makeItem({ id: 'i-already', status: 'VOIDED', voidedAt: recentVoidIso, acked: true }),
+        makeItem({ id: 'i-expired', status: 'VOIDED', voidedAt: expiredVoidIso, acked: true }),
+      ],
+    });
+    const splitNewTicket = makeTicket({
+      orderId: 'o2',
+      tableName: 'B19',
+      items: [makeItem({ id: 'i-moved', status: 'IN_PROGRESS' })],
+    });
+
+    const alerts = detectNewlyVoidedItems({
+      previousItemStatuses: new Map([['i-already', 'VOIDED']]),
+      notifiedVoidIds: new Set(['i-already']),
+      nextTickets: [voidedTicket, splitNewTicket],
+      serverNowMs: nowMs,
+      isInitialLoad: false,
+    });
+    expect(alerts).toEqual([]);
+  });
+});
+
+describe('KDS off-screen FIFO new tickets, sound preference & void clock (BUG-063, BUG-064)', () => {
+  it('tracks off-screen new tickets in strict FIFO order and prunes visible/finished ones', () => {
+    const t1 = makeTicket({ orderId: 'o1', batchNo: 1 });
+    const t2 = makeTicket({ orderId: 'o2', batchNo: 1 });
+    const t3 = makeTicket({ orderId: 'o3', batchNo: 1 });
+    const tVoid = makeTicket({
+      orderId: 'o4',
+      batchNo: 1,
+      items: [makeItem({ id: 'v1', status: 'VOIDED' })],
+    });
+
+    // t3 arrives before t2 in input array, but visibleTickets FIFO order is [t1, t2, t3]
+    const offscreen = reconcileOffscreenNewTickets({
+      currentUnseenKeys: ['o3:1', 'gone:1'],
+      newlyAddedKeys: ['o2:1', 'o4:1'],
+      visibleTickets: [t1, t2, t3, tVoid],
+      visibleInViewportKeys: new Set(['o1:1']),
+    });
+    expect(offscreen).toEqual(['o2:1', 'o3:1']); // FIFO earliest first, void/gone excluded
+
+    // Once o2:1 scrolls into viewport, o3:1 becomes the earliest unseen
+    const afterScroll = reconcileOffscreenNewTickets({
+      currentUnseenKeys: offscreen,
+      newlyAddedKeys: [],
+      visibleTickets: [t1, t2, t3],
+      visibleInViewportKeys: new Set(['o2:1']),
+    });
+    expect(afterScroll).toEqual(['o3:1']);
+  });
+
+  it('persists sound preference safely and never claims "on" when browser blocks autoplay', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    expect(readKdsSoundPreference(storage)).toBe(false);
+    expect(writeKdsSoundPreference(storage, true)).toBe(true);
+    expect(readKdsSoundPreference(storage)).toBe(true);
+    expect(writeKdsSoundPreference(storage, false)).toBe(true);
+    expect(readKdsSoundPreference(storage)).toBe(false);
+
+    // Throwing storage never breaks
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(readKdsSoundPreference(throwingStorage)).toBe(false);
+    expect(writeKdsSoundPreference(throwingStorage, true)).toBe(false);
+
+    expect(resolveKdsSoundStatus(false, 'running')).toBe('off');
+    expect(resolveKdsSoundStatus(true, 'running')).toBe('on');
+    expect(resolveKdsSoundStatus(true, 'suspended')).toBe('needs_unlock');
+    expect(resolveKdsSoundStatus(true, 'unavailable')).toBe('needs_unlock');
+  });
+
+  it('computes void-only ticket countdown from latest voidedAt (10:00 -> 00:00)', () => {
+    const earlier = '2026-12-23T08:00:00.000Z';
+    const later = '2026-12-23T08:02:00.000Z';
+    const items = [
+      makeItem({ id: 'v1', status: 'VOIDED', voidedAt: earlier }),
+      makeItem({ id: 'v2', status: 'VOIDED', voidedAt: later }),
+    ];
+    expect(getLatestVoidedAtIso(items)).toBe(later);
+    expect(getVoidRemainingSeconds(later, Date.parse(later) + 30_000)).toBe(570);
+    expect(formatElapsedMmSs(getVoidRemainingSeconds(later, Date.parse(later) + 30_000))).toBe('09:30');
+    expect(getVoidRemainingSeconds(later, Date.parse(later) + KDS_VOID_VISIBLE_MS + 5000)).toBe(0);
   });
 });

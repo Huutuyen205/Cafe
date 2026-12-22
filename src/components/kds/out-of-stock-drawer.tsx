@@ -167,13 +167,22 @@ export function OutOfStockDrawer({
 
   useEffect(() => {
     if (!open) return;
+    // BUG-065: Lock document scroll while drawer is open so deep-scrolled pages never shift or expose light edges.
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && busyIds.size === 0) {
         onClose();
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [busyIds.size, onClose, open]);
 
   const toggleAvailability = async (
@@ -328,7 +337,8 @@ export function OutOfStockDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      data-kds-oos-backdrop="true"
+      className="fixed inset-0 z-50 w-screen h-[100dvh] flex justify-end"
       style={{ backgroundColor: 'rgba(10, 8, 7, 0.72)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget && busyIds.size === 0) onClose();

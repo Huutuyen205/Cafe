@@ -488,3 +488,210 @@ export function getKdsConnectionAnnouncement(
   }
   return 'KDS đang đồng bộ định kỳ mỗi 1,5 giây.';
 }
+
+// === BUG-062: Pure newly-voided item detector ===
+
+export interface KdsVoidAlertItem {
+  itemId: string;
+  ticketKey: string;
+  orderId: string;
+  orderCode: string;
+  serviceType: KdsTicket['serviceType'];
+  tableName: string | null;
+  itemName: string;
+  sizeName: string | null;
+  quantity: number;
+  wasInProgress: boolean;
+  voidedAt: string | null;
+}
+
+export function snapshotItemStatuses(
+  tickets: readonly KdsTicket[],
+): Map<string, KdsItem['status']> {
+  const map = new Map<string, KdsItem['status']>();
+  for (const ticket of tickets) {
+    for (const item of ticket.items) {
+      map.set(item.id, item.status);
+    }
+  }
+  return map;
+}
+
+export function collectVoidedItemIds(tickets: readonly KdsTicket[]): Set<string> {
+  const ids = new Set<string>();
+  for (const ticket of tickets) {
+    for (const item of ticket.items) {
+      if (item.status === 'VOIDED') {
+        ids.add(item.id);
+      }
+    }
+  }
+  return ids;
+}
+
+/**
+ * Pure detector for newly voided KDS items (BUG-062):
+ * - Initial load / page reload (`isInitialLoad = true`) NEVER re-alerts existing voided items.
+ * - Items already in `notifiedVoidIds` or previously seen as `VOIDED` NEVER alert again
+ *   (dedupes SSE + polling overlaps and avoids false alerts on merge/transfer/split).
+ * - Already-expired voided items (`>= 10 min`) are ignored.
+ * - Marks `wasInProgress = true` when the item was previously in `IN_PROGRESS` state.
+ */
+export function detectNewlyVoidedItems(params: {
+  previousItemStatuses: ReadonlyMap<string, KdsItem['status']>;
+  notifiedVoidIds: ReadonlySet<string>;
+  nextTickets: readonly KdsTicket[];
+  serverNowMs: number;
+  isInitialLoad: boolean;
+}): KdsVoidAlertItem[] {
+  if (params.isInitialLoad) return [];
+  const newlyVoided: KdsVoidAlertItem[] = [];
+  const seenInBatch = new Set<string>();
+
+  for (const ticket of params.nextTickets) {
+    const tkKey = ticketKey(ticket);
+    for (const item of ticket.items) {
+      if (item.status !== 'VOIDED') continue;
+      if (seenInBatch.has(item.id) || params.notifiedVoidIds.has(item.id)) continue;
+      if (isVoidedItemExpired(item.voidedAt, params.serverNowMs)) continue;
+      if (params.previousItemStatuses.get(item.id) === 'VOIDED') continue;
+
+      seenInBatch.add(item.id);
+      newlyVoided.push({
+        itemId: item.id,
+        ticketKey: tkKey,
+        orderId: ticket.orderId,
+        orderCode: ticket.orderCode,
+        serviceType: ticket.serviceType,
+        tableName: ticket.tableName,
+        itemName: item.name,
+        sizeName: item.sizeName,
+        quantity: item.quantity,
+        wasInProgress: params.previousItemStatuses.get(item.id) === 'IN_PROGRESS',
+        voidedAt: item.voidedAt,
+      });
+    }
+  }
+  return newlyVoided;
+}
+
+export function formatKdsVoidLocation(
+  alert: Pick<KdsVoidAlertItem, 'serviceType' | 'tableName'>,
+): string {
+  return alert.serviceType === 'TAKEAWAY' ? 'Mang đi' : `Bàn ${alert.tableName ?? '—'}`;
+}
+
+export function formatKdsVoidAnnouncement(items: readonly KdsVoidAlertItem[]): string {
+  if (items.length === 0) return '';
+  return items
+    .map((item) => {
+      const loc = formatKdsVoidLocation(item);
+      const sizeText = item.sizeName ? ` (${item.sizeName})` : '';
+      const phaseText = item.wasInProgress ? 'Món đang pha bị hủy, dừng pha ngay' : 'Món bị hủy';
+      return `${phaseText}: ${item.quantity} ${item.itemName}${sizeText}, ${loc}, mã đơn ${item.orderCode}.`;
+    })
+    .join(' ');
+}
+
+// === BUG-063: Off-screen FIFO new ticket tracking & truthful sound state ===
+
+export const KDS_SOUND_PREF_STORAGE_KEY = 'cafe-pos:kds-sound-pref:v1';
+
+export type KdsAudioContextState = 'running' | 'suspended' | 'interrupted' | 'closed' | 'unavailable';
+export type KdsSoundStatus = 'off' | 'needs_unlock' | 'on';
+
+export function readKdsSoundPreference(
+  storage: { getItem(key: string): string | null } | null,
+): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(KDS_SOUND_PREF_STORAGE_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function writeKdsSoundPreference(
+  storage: { setItem(key: string, value: string): void } | null,
+  enabled: boolean,
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(KDS_SOUND_PREF_STORAGE_KEY, enabled ? 'on' : 'off');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Truthfully resolves KDS sound UI status (BUG-063):
+ * Never claims `'on'` when browser autoplay policy keeps AudioContext suspended or unavailable.
+ */
+export function resolveKdsSoundStatus(
+  wantsSound: boolean,
+  audioState: KdsAudioContextState,
+): KdsSoundStatus {
+  if (!wantsSound) return 'off';
+  if (audioState === 'running') return 'on';
+  return 'needs_unlock';
+}
+
+/**
+ * Reconciles off-screen new ticket keys while strictly preserving FIFO queue order (BUG-063).
+ * Index 0 of the returned array is always the earliest off-screen new ticket.
+ */
+export function reconcileOffscreenNewTickets(params: {
+  currentUnseenKeys: readonly string[];
+  newlyAddedKeys: readonly string[];
+  visibleTickets: readonly KdsTicket[];
+  visibleInViewportKeys: ReadonlySet<string>;
+}): string[] {
+  const candidateSet = new Set<string>(params.currentUnseenKeys);
+  for (const key of params.newlyAddedKeys) {
+    candidateSet.add(key);
+  }
+  for (const seenKey of params.visibleInViewportKeys) {
+    candidateSet.delete(seenKey);
+  }
+  if (candidateSet.size === 0) return [];
+
+  const ordered: string[] = [];
+  for (const ticket of params.visibleTickets) {
+    const key = ticketKey(ticket);
+    if (!candidateSet.has(key)) continue;
+    const hasActive = ticket.items.some(
+      (item) => item.status === 'QUEUED' || item.status === 'IN_PROGRESS',
+    );
+    if (hasActive) {
+      ordered.push(key);
+    }
+  }
+  return ordered;
+}
+
+// === BUG-064: Void-only ticket countdown clock helpers ===
+
+/**
+ * Returns the latest valid `voidedAt` ISO string among voided items in a ticket,
+ * so a void-only ticket's clock counts the exact remaining visibility window (10:00 -> 00:00).
+ */
+export function getLatestVoidedAtIso(items: readonly KdsItem[]): string | null {
+  let latestMs = -Infinity;
+  let latestIso: string | null = null;
+  for (const item of items) {
+    if (item.status !== 'VOIDED' || !item.voidedAt) continue;
+    const ms = Date.parse(item.voidedAt);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestIso = item.voidedAt;
+    }
+  }
+  return latestIso;
+}
+
+export function getVoidRemainingSeconds(voidedAtIso: string, serverNowMs: number): number {
+  const voidedMs = Date.parse(voidedAtIso);
+  if (!Number.isFinite(voidedMs) || !Number.isFinite(serverNowMs)) return 0;
+  return Math.max(0, Math.ceil((voidedMs + KDS_VOID_VISIBLE_MS - serverNowMs) / 1000));
+}

@@ -82,6 +82,7 @@ export function ShiftWorkspace({ currentUser }: { currentUser: UserPublicDto }) 
   });
   const [retryingPending, setRetryingPending] = useState(false);
   const [pendingError, setPendingError] = useState<string | null>(null);
+  const retryingPendingRef = useRef(false);
 
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -348,10 +349,11 @@ export function ShiftWorkspace({ currentUser }: { currentUser: UserPublicDto }) 
     recoveryCardRef.current?.focus();
   }, []);
 
-  // Rule 3: Replay an uncertain close/open/explain command with the EXACT same idempotencyKey
-  // even if page reloaded and GET /shifts/current returned "chưa có ca".
+  // Rule 3 & BUG-061: Replay an uncertain close/open/explain command with the EXACT same idempotencyKey
+  // even if page reloaded and GET /shifts/current returned "chưa có ca", guarded synchronously by ref.
   const handleReplayPendingCommand = async () => {
-    if (!pendingCommand || retryingPending) return;
+    if (!pendingCommand || retryingPendingRef.current) return;
+    retryingPendingRef.current = true;
     setRetryingPending(true);
     setPendingError(null);
 
@@ -528,6 +530,7 @@ export function ShiftWorkspace({ currentUser }: { currentUser: UserPublicDto }) 
         setPendingError('Mất kết nối máy chủ. Khóa gửi vẫn được giữ nguyên — kiểm tra mạng rồi thử lại.');
       }
     } finally {
+      retryingPendingRef.current = false;
       setRetryingPending(false);
     }
   };

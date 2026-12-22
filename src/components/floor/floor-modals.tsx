@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AreaInput, FloorArea, TableInput } from '@/modules/floor/schemas';
 import {
   mapFloorError,
@@ -131,6 +131,7 @@ export function AreaModal({
   const [active, setActive] = useState(editing?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const parsedSortPreview = parseSortOrder(sortOrder);
   const sortInvalid = sortOrder.trim().length > 0 && parsedSortPreview === null;
@@ -140,6 +141,7 @@ export function AreaModal({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -172,6 +174,7 @@ export function AreaModal({
       };
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const endpoint = editing ? `/api/v1/areas/${editing.id}` : '/api/v1/areas';
@@ -201,7 +204,6 @@ export function AreaModal({
           return;
         }
         setError(mapped.message);
-        setSaving(false);
         if (mapped.shouldReload) {
           await onConflictReload();
         }
@@ -215,6 +217,8 @@ export function AreaModal({
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Dữ liệu bạn nhập vẫn được giữ nguyên — vui lòng thử lưu lại.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -364,6 +368,7 @@ export function TableModal({
   const [active, setActive] = useState(editing?.table.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const parsedSortPreview = parseSortOrder(sortOrder);
   const sortInvalid = sortOrder.trim().length > 0 && parsedSortPreview === null;
@@ -371,6 +376,7 @@ export function TableModal({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -409,6 +415,7 @@ export function TableModal({
       };
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const endpoint = editing ? `/api/v1/tables/${editing.table.id}` : '/api/v1/tables';
@@ -438,7 +445,6 @@ export function TableModal({
           return;
         }
         setError(mapped.message);
-        setSaving(false);
         if (mapped.shouldReload) {
           await onConflictReload();
         }
@@ -450,6 +456,8 @@ export function TableModal({
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Dữ liệu bạn nhập vẫn được giữ nguyên — vui lòng thử lưu lại.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

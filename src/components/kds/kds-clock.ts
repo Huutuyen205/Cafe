@@ -6,6 +6,7 @@ import {
   getElapsedSeconds,
   getServerNowMs,
   getTicketUrgency,
+  getVoidRemainingSeconds,
   type KdsUrgencyLevel,
 } from '@/modules/kds/client-policy';
 
@@ -52,6 +53,28 @@ export function useKdsElapsedText(sentAt: string, clockOffsetMs: number): string
     compute(Date.now());
     return subscribeSecondTick(compute);
   }, [clockOffsetMs, sentAt]);
+
+  return text;
+}
+
+/**
+ * Leaf hook for void-only ticket countdown (BUG-064): shows remaining MM:SS until auto-hide (10:00 -> 00:00).
+ */
+export function useKdsVoidRemainingText(voidedAt: string, clockOffsetMs: number): string {
+  const [text, setText] = useState(() =>
+    formatElapsedMmSs(getVoidRemainingSeconds(voidedAt, getServerNowMs(Date.now(), clockOffsetMs))),
+  );
+
+  useEffect(() => {
+    const compute = (localNowMs: number) => {
+      const next = formatElapsedMmSs(
+        getVoidRemainingSeconds(voidedAt, getServerNowMs(localNowMs, clockOffsetMs)),
+      );
+      setText((prev) => (prev === next ? prev : next));
+    };
+    compute(Date.now());
+    return subscribeSecondTick(compute);
+  }, [clockOffsetMs, voidedAt]);
 
   return text;
 }

@@ -798,6 +798,64 @@ export function resolveApprovalErrorDisplay(params: {
   return { panelActionError: null };
 }
 
+// === BUG-061: Synchronous submission entry guard (pure decision) ===
+
+export type SubmissionEntryDecision =
+  | { allow: true }
+  | { allow: false; reason: 'already_submitting' | 'uncertain_exists' | 'missing_uncertain' };
+
+/**
+ * Pure synchronous gate evaluated at the very start of `executeSubmission` using `pendingSubmissionRef`:
+ * - If a submission is currently `'submitting'`, ignore any duplicate call in the same JS turn.
+ * - If an `'uncertain'` submission exists, ONLY allow retrying that exact same `kind` + `idempotencyKey`
+ *   with `wasPreviouslyUncertain = true`; block any new command with a different key from overwriting it.
+ * - If no submission is pending (`null`), allow a fresh command (`!wasPreviouslyUncertain`) and ignore
+ *   a stale retry (`wasPreviouslyUncertain`).
+ */
+export function evaluateSubmissionEntry(
+  currentPending: PendingSubmission | null,
+  incoming: Pick<PendingSubmission, 'kind' | 'idempotencyKey'>,
+  wasPreviouslyUncertain: boolean,
+): SubmissionEntryDecision {
+  if (currentPending?.status === 'submitting') {
+    return { allow: false, reason: 'already_submitting' };
+  }
+  if (currentPending?.status === 'uncertain') {
+    if (
+      wasPreviouslyUncertain &&
+      currentPending.kind === incoming.kind &&
+      currentPending.idempotencyKey === incoming.idempotencyKey
+    ) {
+      return { allow: true };
+    }
+    return { allow: false, reason: 'uncertain_exists' };
+  }
+  if (wasPreviouslyUncertain) {
+    return { allow: false, reason: 'missing_uncertain' };
+  }
+  return { allow: true };
+}
+
+// === BUG-068: Suppress contradictory external-device notice for own uncertain outcome ===
+
+/**
+ * Returns true when an order's server status matches the terminal outcome of this device's own
+ * unresolved `pay` / `void_order` / `merge` command for the exact same order.
+ * Prevents simultaneously showing "Chưa rõ kết quả" and "đã thanh toán ở thiết bị khác".
+ */
+export function isOwnUncertainOrderOutcome(
+  pending: PendingSubmission | null,
+  order: Pick<OrderDto, 'id' | 'status'> | null,
+): boolean {
+  if (!pending || !order || !('orderId' in pending) || pending.orderId !== order.id) {
+    return false;
+  }
+  if (pending.kind === 'pay' && order.status === 'PAID') return true;
+  if (pending.kind === 'void_order' && order.status === 'VOIDED') return true;
+  if (pending.kind === 'merge' && order.status === 'MERGED') return true;
+  return false;
+}
+
 // === BUG-042: Drop VietQR -> Pay Later confirmation copy ===
 
 export function formatDropVietQrConfirmCopy(params: { hasDiscount: boolean }): {

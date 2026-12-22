@@ -399,19 +399,43 @@ export function canSavePendingShiftCommand(
   );
 }
 
+export type SavePendingShiftResult =
+  | { ok: true }
+  | { ok: false; reason: 'blocked_by_pending'; blockedBy: PendingShiftCommand }
+  | { ok: false; reason: 'storage_unavailable'; blockedBy: null };
+
 export function savePendingShiftCommandIfAllowed(
   storage: StorageLike,
   incoming: PendingShiftCommand,
-): { ok: true } | { ok: false; blockedBy: PendingShiftCommand } | { ok: false; blockedBy: null } {
+): SavePendingShiftResult {
   const existing = loadPendingShiftCommand(storage, incoming.userId);
   if (!canSavePendingShiftCommand(existing, incoming)) {
-    return { ok: false, blockedBy: existing! };
+    return { ok: false, reason: 'blocked_by_pending', blockedBy: existing! };
   }
   const saved = savePendingShiftCommand(storage, incoming);
   if (!saved) {
-    return { ok: false, blockedBy: null };
+    return { ok: false, reason: 'storage_unavailable', blockedBy: null };
   }
   return { ok: true };
+}
+
+/**
+ * BUG-060: Pure message formatter distinguishing browser storage failures from
+ * another pending shift command, so storage quota errors never blame a non-existent pending command.
+ */
+export function formatShiftSaveFailureMessage(
+  result: Exclude<SavePendingShiftResult, { ok: true }>,
+  target: ShiftActionTarget,
+): string {
+  if (result.reason === 'storage_unavailable') {
+    return 'Không lưu được khóa chống trùng vào bộ nhớ tạm của trình duyệt (bộ nhớ tạm có thể đang đầy hoặc bị chặn) nên chưa gửi yêu cầu lên máy chủ. Vui lòng giải phóng bộ nhớ trình duyệt hoặc tải lại trang rồi thử lại.';
+  }
+  const blocked = evaluateShiftActionGate(result.blockedBy, target);
+  if (blocked.mode === 'blocked_by_pending') {
+    return blocked.reason;
+  }
+  const desc = describePendingShiftCommand(result.blockedBy);
+  return `Không thể gửi yêu cầu mới vì đang có ${desc.summary} chưa rõ kết quả.`;
 }
 
 /**

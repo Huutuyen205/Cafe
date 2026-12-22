@@ -3,6 +3,7 @@
 import {
   computeDraftPayableTotal,
   hasOrderDiscount,
+  isOwnUncertainOrderOutcome,
   type ApproverDto,
 } from '@/modules/orders/pos-edit-rules';
 import {
@@ -122,6 +123,7 @@ export function PosOrderPanel({
   const draftCount = draftItems.reduce((s, l) => s + l.quantity, 0);
   const isExistingOpen = orderMode.kind === 'linked_open';
   const isExistingClosed = orderMode.kind === 'linked_closed';
+  const isOwnUncertainOutcome = isOwnUncertainOrderOutcome(uncertainSubmission, activeOrder);
   const openEditGuard = canRunOpenOrderEdit({
     mode: orderMode,
     draftItemCount: draftItems.length,
@@ -372,23 +374,30 @@ export function PosOrderPanel({
                   <span
                     className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                     style={
-                      activeOrder.status === 'SUBMITTED'
+                      isOwnUncertainOutcome
                         ? {
-                            backgroundColor: 'var(--color-status-warning-subtle)',
-                            color: 'var(--color-status-warning-text)',
+                            backgroundColor: 'var(--color-status-danger-subtle)',
+                            color: 'var(--color-status-danger-text)',
                           }
-                        : activeOrder.status === 'PAID'
+                        : activeOrder.status === 'SUBMITTED'
                           ? {
-                              backgroundColor: 'var(--color-status-success-subtle)',
-                              color: 'var(--color-status-success-text)',
+                              backgroundColor: 'var(--color-status-warning-subtle)',
+                              color: 'var(--color-status-warning-text)',
                             }
-                          : {
-                              backgroundColor: 'var(--color-status-danger-subtle)',
-                              color: 'var(--color-status-danger-text)',
-                            }
+                          : activeOrder.status === 'PAID'
+                            ? {
+                                backgroundColor: 'var(--color-status-success-subtle)',
+                                color: 'var(--color-status-success-text)',
+                              }
+                            : {
+                                backgroundColor: 'var(--color-status-danger-subtle)',
+                                color: 'var(--color-status-danger-text)',
+                              }
                     }
                   >
-                    {formatOrderStatusVn(activeOrder.status)}
+                    {isOwnUncertainOutcome
+                      ? 'Chưa rõ kết quả'
+                      : formatOrderStatusVn(activeOrder.status)}
                   </span>
                 </div>
                 <div className="text-[12px] font-mono" style={{ color: 'var(--color-text-secondary)' }}>
@@ -663,7 +672,7 @@ export function PosOrderPanel({
           </div>
         )}
 
-        {priceNotice && (
+        {priceNotice && !isOwnUncertainOutcome && (
           <div
             role="status"
             className="rounded-xl border p-3 text-[13px] font-semibold"
@@ -693,6 +702,7 @@ export function PosOrderPanel({
 
         {/* Merged order invitation banner (Rule 8) */}
         {isExistingClosed &&
+          !isOwnUncertainOutcome &&
           activeOrder &&
           activeOrder.status === 'MERGED' &&
           activeOrder.mergedIntoOrderId && (
@@ -729,7 +739,11 @@ export function PosOrderPanel({
           )}
 
         {/* Voided order reason banner */}
-        {isExistingClosed && activeOrder && activeOrder.status === 'VOIDED' && activeOrder.voidReason && (
+        {isExistingClosed &&
+          !isOwnUncertainOutcome &&
+          activeOrder &&
+          activeOrder.status === 'VOIDED' &&
+          activeOrder.voidReason && (
           <div
             role="status"
             className="rounded-xl border p-3 text-[13px]"
@@ -1244,13 +1258,31 @@ export function PosOrderPanel({
         )}
 
         {/* Primary CTA buttons */}
-        {isExistingClosed && activeOrder ? (
+        {isOwnUncertainOutcome && uncertainSubmission ? (
+          <button
+            type="button"
+            disabled={submitting || Boolean(uncertainSubmission.requiresPinReentry)}
+            onClick={() => onRetryUncertain()}
+            className="w-full min-h-[52px] px-4 rounded-xl text-[15px] font-bold cursor-pointer disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--color-status-danger)',
+              color: '#FFFFFF',
+            }}
+          >
+            {submitting
+              ? 'Đang gửi lại...'
+              : uncertainSubmission.requiresPinReentry
+                ? 'Nhập PIN ở khung phía trên để gửi lại cùng khóa'
+                : 'Gửi lại cùng khóa'}
+          </button>
+        ) : isExistingClosed && activeOrder ? (
           <div className="flex flex-wrap gap-2">
             {activeOrder.status === 'PAID' && (
               <button
                 type="button"
+                disabled={locked}
                 onClick={() => onOpenReceipt(activeOrder)}
-                className="flex-1 min-h-[48px] px-4 rounded-xl text-[14px] font-bold cursor-pointer"
+                className="flex-1 min-h-[48px] px-4 rounded-xl text-[14px] font-bold cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--color-brand-primary)',
                   color: 'var(--color-brand-primary-fg)',
@@ -1275,8 +1307,9 @@ export function PosOrderPanel({
             )}
             <button
               type="button"
+              disabled={locked}
               onClick={onStartNewOrder}
-              className="flex-1 min-h-[48px] px-4 rounded-xl border text-[14px] font-bold cursor-pointer"
+              className="flex-1 min-h-[48px] px-4 rounded-xl border text-[14px] font-bold cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--color-surface-card)',
                 borderColor: 'var(--color-border-strong)',

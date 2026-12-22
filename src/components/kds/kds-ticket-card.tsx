@@ -3,6 +3,7 @@
 import { memo } from 'react';
 import {
   formatShortOrderCode,
+  getLatestVoidedAtIso,
   getNextItemAction,
   getTicketBatchAction,
   ticketKey,
@@ -10,7 +11,11 @@ import {
   type KdsUrgencyLevel,
 } from '@/modules/kds/client-policy';
 import type { KdsItem, KdsTicket } from '@/modules/kds/schemas';
-import { useKdsElapsedText, useKdsTicketUrgency } from './kds-clock';
+import {
+  useKdsElapsedText,
+  useKdsTicketUrgency,
+  useKdsVoidRemainingText,
+} from './kds-clock';
 
 interface KdsTicketCardProps {
   ticket: KdsTicket;
@@ -75,6 +80,21 @@ const KdsElapsedClock = memo(function KdsElapsedClock({
   return <span className="text-[18px] font-extrabold tabular-nums leading-none">{elapsedText}</span>;
 });
 
+const KdsVoidRemainingClock = memo(function KdsVoidRemainingClock({
+  voidedAt,
+  clockOffsetMs,
+}: {
+  voidedAt: string;
+  clockOffsetMs: number;
+}) {
+  const remainingText = useKdsVoidRemainingText(voidedAt, clockOffsetMs);
+  return (
+    <span data-void-countdown="true" className="text-[18px] font-extrabold tabular-nums leading-none">
+      {remainingText}
+    </span>
+  );
+});
+
 function KdsItemRow({
   item,
   disabled,
@@ -95,40 +115,41 @@ function KdsItemRow({
       <li
         data-item-id={item.id}
         data-item-status="VOIDED"
-        className="rounded-xl border p-3 space-y-1.5"
+        className="rounded-xl border p-3 space-y-2"
         style={{
           backgroundColor: 'var(--color-kds-void-bg)',
           borderColor: 'var(--color-kds-void-border)',
         }}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2 flex-wrap line-through opacity-90">
-              <span className="text-[20px] font-extrabold tabular-nums">×{item.quantity}</span>
-              <span className="text-[17px] font-bold">
-                {item.name}
-                {item.sizeName ? ` (${item.sizeName})` : ''}
-              </span>
-            </div>
-            {item.modifiers.length > 0 && (
-              <p
-                className="text-[14px] font-semibold line-through opacity-80 mt-0.5"
-                style={{ color: 'var(--color-kds-text-secondary)' }}
-              >
-                + {item.modifiers.join(', + ')}
-              </p>
-            )}
-            {item.note && (
-              <p
-                className="text-[14px] font-semibold line-through opacity-80 mt-0.5"
-                style={{ color: 'var(--color-kds-text-secondary)' }}
-              >
-                Ghi chú: {item.note}
-              </p>
-            )}
+        {/* BUG-064: Put void badge on its own dedicated line so item name/modifiers/note get full card width at 1024x768 */}
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2 flex-wrap line-through opacity-90">
+            <span className="text-[20px] font-extrabold tabular-nums">×{item.quantity}</span>
+            <span className="text-[17px] font-bold leading-snug">
+              {item.name}
+              {item.sizeName ? ` (${item.sizeName})` : ''}
+            </span>
           </div>
+          {item.modifiers.length > 0 && (
+            <p
+              className="text-[14px] font-semibold line-through opacity-80 mt-0.5"
+              style={{ color: 'var(--color-kds-text-secondary)' }}
+            >
+              + {item.modifiers.join(', + ')}
+            </p>
+          )}
+          {item.note && (
+            <p
+              className="text-[14px] font-semibold line-through opacity-80 mt-0.5"
+              style={{ color: 'var(--color-kds-text-secondary)' }}
+            >
+              Ghi chú: {item.note}
+            </p>
+          )}
+        </div>
+        <div>
           <span
-            className="kds-void-pulse shrink-0 rounded-full px-2.5 py-1 text-[12px] font-extrabold tracking-wide uppercase"
+            className="kds-void-pulse inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-extrabold tracking-wide uppercase"
             style={{ backgroundColor: 'var(--color-kds-danger-bg)', color: '#FFFFFF' }}
           >
             ✕ ĐÃ HỦY — KHÔNG PHA
@@ -254,6 +275,7 @@ export const KdsTicketCard = memo(function KdsTicketCard({
   const hasBusyItem = ticket.items.some((item) => busyKeys.has(`item:${item.id}`));
   const hasCoolingItem = ticket.items.some((item) => cooldownKeys.has(`item:${item.id}`));
   const isVoidOnly = ticket.items.every((item) => item.status === 'VOIDED');
+  const latestVoidedAt = isVoidOnly ? getLatestVoidedAtIso(ticket.items) : null;
 
   return (
     <article
@@ -314,9 +336,17 @@ export const KdsTicketCard = memo(function KdsTicketCard({
           }}
         >
           <span className="text-[11px] font-extrabold uppercase tracking-wide leading-none">
-            {isVoidOnly ? '✕ Phiếu hủy' : styleMeta.badgeLabel}
+            {isVoidOnly
+              ? latestVoidedAt
+                ? '✕ Phiếu hủy · Tự ẩn sau'
+                : '✕ Phiếu hủy'
+              : styleMeta.badgeLabel}
           </span>
-          <KdsElapsedClock sentAt={ticket.sentAt} clockOffsetMs={clockOffsetMs} />
+          {isVoidOnly && latestVoidedAt ? (
+            <KdsVoidRemainingClock voidedAt={latestVoidedAt} clockOffsetMs={clockOffsetMs} />
+          ) : (
+            <KdsElapsedClock sentAt={ticket.sentAt} clockOffsetMs={clockOffsetMs} />
+          )}
         </div>
       </header>
 

@@ -49,6 +49,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const [selectedAreaId, setSelectedAreaId] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('ALL');
   const [toggling, setToggling] = useState<Record<string, boolean>>({});
+  const togglingRef = useRef<Set<string>>(new Set());
 
   const [areaModal, setAreaModal] = useState<{ open: boolean; editing: FloorArea | null }>({
     open: false,
@@ -78,6 +79,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     setSelectedAreaId('');
     setLoadError(null);
     setToast(null);
+    togglingRef.current.clear();
     setToggling({});
     setAreaModal({ open: false, editing: null });
     setTableModal({ open: false, editing: null });
@@ -220,9 +222,10 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
 
   const toggleTableActive = async (table: FloorTable) => {
     const key = `table:${table.id}`;
-    if (toggling[key]) return;
+    if (togglingRef.current.has(key)) return;
     const nextActive = !table.active;
 
+    togglingRef.current.add(key);
     setToggling((prev) => ({ ...prev, [key]: true }));
     try {
       const res = await fetch(`/api/v1/tables/${table.id}`, {
@@ -256,6 +259,7 @@ function AdminTablesContent({ currentUser }: { currentUser: UserPublicDto }) {
     } catch {
       showToast('err', 'Lỗi kết nối máy chủ. Không thể cập nhật trạng thái bàn.');
     } finally {
+      togglingRef.current.delete(key);
       if (mountedRef.current && !accessRevokedRef.current) {
         setToggling((prev) => ({ ...prev, [key]: false }));
       }

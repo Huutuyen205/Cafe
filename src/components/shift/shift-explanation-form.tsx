@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   FloorFetchTimeoutError,
   fetchFloorJsonWithTimeout,
@@ -12,11 +12,13 @@ import {
   evaluateShiftActionGate,
   EXPLANATION_MAX_CHARS,
   EXPLANATION_MIN_CHARS,
+  formatShiftSaveFailureMessage,
   loadPendingShiftCommand,
   mapShiftError,
   savePendingShiftCommandIfAllowed,
   validateExplanationText,
   type PendingShiftCommand,
+  type SavePendingShiftResult,
   type ShiftApiErrorBody,
 } from '@/modules/shifts/shift-client-rules';
 
@@ -53,6 +55,7 @@ export function ShiftExplanationForm({
   const [text, setText] = useState(() => replayExplainPending?.explanation ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const displayedText = replayExplainPending ? replayExplainPending.explanation : text;
   const displayedError =
@@ -65,7 +68,7 @@ export function ShiftExplanationForm({
     explanation: string,
     idempotencyKey: string,
     status: 'submitting' | 'uncertain',
-  ): { ok: true } | { ok: false; blockedBy: PendingShiftCommand | null } => {
+  ): SavePendingShiftResult => {
     const cmd: PendingShiftCommand = {
       version: 1,
       userId,
@@ -79,7 +82,7 @@ export function ShiftExplanationForm({
     if (typeof window !== 'undefined') {
       const saveResult = savePendingShiftCommandIfAllowed(window.sessionStorage, cmd);
       if (!saveResult.ok) {
-        if (saveResult.blockedBy) {
+        if (saveResult.reason === 'blocked_by_pending') {
           onPendingSaved(saveResult.blockedBy);
         }
         return saveResult;
@@ -96,22 +99,25 @@ export function ShiftExplanationForm({
     onPendingCleared();
   };
 
-  const submitExplain = async (explanation: string, idempotencyKey: string) => {
-    const saved = persistPending(explanation, idempotencyKey, 'submitting');
-    if (!saved.ok) {
-      const blocked = evaluateShiftActionGate(saved.blockedBy, { kind: 'explain', shiftId });
-      setError(
-        blocked.mode === 'blocked_by_pending'
-          ? blocked.reason
-          : 'Không thể gửi giải trình mới khi đang có lệnh ca chờ khác.',
-      );
-      return;
-    }
-
+  const submitExplain = async (
+    explanation: string,
+    idempotencyKey: string,
+    wasPreviouslyPending: boolean,
+  ) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
 
     try {
+      const saved = persistPending(explanation, idempotencyKey, 'submitting');
+      if (!saved.ok) {
+        if (saved.reason === 'blocked_by_pending' || !wasPreviouslyPending) {
+          setError(formatShiftSaveFailureMessage(saved, { kind: 'explain', shiftId }));
+          return;
+        }
+      }
+
       const res = await fetchFloorJsonWithTimeout<{ shift?: ShiftDetailDto } & ShiftApiErrorBody>(
         `/api/v1/shifts/${encodeURIComponent(shiftId)}/explanation`,
         {
@@ -172,13 +178,14 @@ export function ShiftExplanationForm({
         );
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
     // Re-read storage at submit time so a new key can NEVER overwrite an existing pending command (BUG-057)
     const latestPending =
@@ -194,7 +201,11 @@ export function ShiftExplanationForm({
     }
 
     if (latestGate.mode === 'replay_existing' && latestGate.pending.kind === 'explain') {
-      await submitExplain(latestGate.pending.explanation, latestGate.pending.idempotencyKey);
+      await submitExplain(
+        latestGate.pending.explanation,
+        latestGate.pending.idempotencyKey,
+        true,
+      );
       return;
     }
 
@@ -204,7 +215,7 @@ export function ShiftExplanationForm({
     }
 
     const key = crypto.randomUUID();
-    await submitExplain(validation.trimmed, key);
+    await submitExplain(validation.trimmed, key, false);
   };
 
   const isReplay = Boolean(replayExplainPending);

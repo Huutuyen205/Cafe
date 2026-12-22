@@ -40,8 +40,10 @@ import {
   buildDraftItemsFingerprint,
   buildWirePayloadForSubmission,
   computeDraftPayableTotal,
+  evaluateSubmissionEntry,
   formatExternalOrderStatusNotice,
   getDiscountApprovalRequirement,
+  isOwnUncertainOrderOutcome,
   resolveApprovalErrorDisplay,
 } from '@/modules/orders/pos-edit-rules';
 import {
@@ -283,6 +285,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const loadAbortRef = useRef<AbortController | null>(null);
   const verifyAbortRef = useRef<AbortController | null>(null);
   const reserveAbortRef = useRef<AbortController | null>(null);
+  const reservingCodeRef = useRef(false);
   const pollIntervalRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const appliedParamKeyRef = useRef<string | null>(null);
@@ -420,6 +423,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const abortAndResetReserveCode = useCallback(() => {
     reserveAbortRef.current?.abort();
     reserveAbortRef.current = null;
+    reservingCodeRef.current = false;
     reserveCodeKeyRef.current = null;
     orderCodeRef.current = null;
     setReserveCodeKey(null);
@@ -824,7 +828,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           storeLoadedRef.current = true;
         }
 
-        // BUG-025, BUG-034, BUG-036 & T-023 Rule 8:
+        // BUG-025, BUG-034, BUG-036, BUG-068 & T-023 Rule 8:
         // Only apply order response if context epoch unchanged and version did not move backwards.
         if (orderRes && targetOrderId && contextEpochRef.current === startEpoch && linkedOrderIdRef.current === targetOrderId) {
           if (orderRes.ok && orderRes.data?.order) {
@@ -840,26 +844,42 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                 fetchedOrder: freshOrder,
               })
             ) {
-              if (
-                prevOrder &&
-                prevOrder.id === freshOrder.id &&
-                (prevOrder.version !== freshOrder.version || prevOrder.status !== freshOrder.status)
-              ) {
-                if (freshOrder.status !== 'SUBMITTED') {
-                  setPriceNotice(formatExternalOrderStatusNotice(freshOrder));
-                  setPaymentModalContext(null);
-                  if (!pendingSubmissionRef.current) {
-                    editActionsRef.current?.closeAllEditModals();
-                  }
-                } else if (freshOrder.total !== prevOrder.total) {
-                  setPriceNotice(
-                    `Đơn ${freshOrder.code} vừa được cập nhật ở thiết bị khác — tổng đơn máy chủ hiện là ${formatVnd(freshOrder.total)}. Vui lòng kiểm tra lại trước khi thu tiền.`,
-                  );
+              const ownUncertainOutcome = isOwnUncertainOrderOutcome(
+                pendingSubmissionRef.current,
+                freshOrder,
+              );
+              if (ownUncertainOutcome) {
+                // BUG-068: Never claim the order changed on another device while this device's own
+                // pay/void/merge command is uncertain. Keep PaymentModal open if prevOrder was SUBMITTED;
+                // only instruct the cashier to retry with the same key.
+                setPriceNotice(null);
+                if (!prevOrder || prevOrder.id !== freshOrder.id) {
+                  setActiveOrder(freshOrder);
                 }
+                setLinkedOrderLoadStatus('loaded');
+                setLinkedOrderError(null);
+              } else {
+                if (
+                  prevOrder &&
+                  prevOrder.id === freshOrder.id &&
+                  (prevOrder.version !== freshOrder.version || prevOrder.status !== freshOrder.status)
+                ) {
+                  if (freshOrder.status !== 'SUBMITTED') {
+                    setPriceNotice(formatExternalOrderStatusNotice(freshOrder));
+                    setPaymentModalContext(null);
+                    if (!pendingSubmissionRef.current) {
+                      editActionsRef.current?.closeAllEditModals();
+                    }
+                  } else if (freshOrder.total !== prevOrder.total) {
+                    setPriceNotice(
+                      `Đơn ${freshOrder.code} vừa được cập nhật ở thiết bị khác — tổng đơn máy chủ hiện là ${formatVnd(freshOrder.total)}. Vui lòng kiểm tra lại trước khi thu tiền.`,
+                    );
+                  }
+                }
+                setActiveOrder(freshOrder);
+                setLinkedOrderLoadStatus('loaded');
+                setLinkedOrderError(null);
               }
-              setActiveOrder(freshOrder);
-              setLinkedOrderLoadStatus('loaded');
-              setLinkedOrderError(null);
             }
           } else {
             const mappedOrderErr = mapPosError(
@@ -1623,16 +1643,17 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     requestContextSwitch({ kind: 'order', orderId: occupiedOrderId }, label);
   };
 
-  // Reserve ORD code for PAY_FIRST VietQR (API-20) — guarded against stale responses (BUG-030 & BUG-034)
+  // Reserve ORD code for PAY_FIRST VietQR (API-20) — guarded synchronously & against stale responses (BUG-030, BUG-034 & BUG-061)
   const handleRequestReserveCode = useCallback(async () => {
     if (
-      reservingCode ||
-      locked ||
+      reservingCodeRef.current ||
+      pendingSubmissionRef.current !== null ||
       orderCodeRef.current ||
       !canRunNewDraftAction(orderModeRef.current)
     ) {
       return;
     }
+    reservingCodeRef.current = true;
     setReservingCode(true);
     setReserveError(null);
     const key = reserveCodeKeyRef.current ?? crypto.randomUUID();
@@ -1712,25 +1733,37 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         setReserveError('Mất kết nối mạng khi giữ mã VietQR. Kiểm tra mạng rồi thử lại.');
       }
     } finally {
-      if (mountedRef.current && reserveAbortRef.current === controller) {
+      if (reserveAbortRef.current === controller) {
         reserveAbortRef.current = null;
-        setReservingCode(false);
+        reservingCodeRef.current = false;
+        if (mountedRef.current) {
+          setReservingCode(false);
+        }
       }
     }
-  }, [handleForbidden, handleUnauthorized, locked, reservingCode]);
+  }, [handleForbidden, handleUnauthorized]);
 
-  // Central idempotent write executor (handles all 9 POS commands, BUG-024 & T-023 Rules 1-3, 5, 7, 8)
+  // Central idempotent write executor (handles all 9 POS commands, BUG-024, BUG-061 & T-023 Rules 1-3, 5, 7, 8)
   const executeSubmission = useCallback(
     async (
       submission: PendingSubmission,
       wasPreviouslyUncertain: boolean,
       ephemeralPin?: string,
     ) => {
+      // BUG-061: Synchronous entry guard using pendingSubmissionRef before any state/async work.
+      // Prevents same-tick double/triple clicks from creating duplicate orders and blocks overwriting
+      // an existing uncertain command with a different idempotencyKey.
       const prevPending = pendingSubmissionRef.current;
+      const entry = evaluateSubmissionEntry(prevPending, submission, wasPreviouslyUncertain);
+      if (!entry.allow) {
+        return;
+      }
+
       const inFlight: PendingSubmission = { ...submission, status: 'submitting' };
+      pendingSubmissionRef.current = inFlight;
 
       // BUG-040: Persist BEFORE fetch (all 9 write commands) and verify read-back.
-      // New submission that cannot persist MUST NOT call the server; restore state & warn.
+      // New submission that cannot persist MUST NOT call the server; restore ref & state so button never wedges.
       // Retry of an already-uncertain submission is allowed (key is in memory) with warning not to close/reload.
       const persisted = persistCurrentDraft({ pendingSubmission: inFlight });
       const persistenceDecision = decideSubmissionPersistence({
@@ -1751,7 +1784,6 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       contextEpochRef.current += 1;
       cancelActiveLoad(true);
 
-      pendingSubmissionRef.current = inFlight;
       setPendingSubmission(inFlight);
       setActionError(null);
       setPriceNotice(null);
@@ -1789,16 +1821,18 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           });
 
           if (outcome.action === 'unauthorized') {
-            // BUG-024: keep pendingSubmission when retrying an uncertain request; clear on first-try 401
+            // BUG-024 & BUG-061: keep pendingSubmission when retrying an uncertain request; clear on first-try 401
             pendingSubmissionRef.current = outcome.nextPendingSubmission;
+            setPendingSubmission(outcome.nextPendingSubmission);
             persistCurrentDraft({ pendingSubmission: outcome.nextPendingSubmission });
             handleUnauthorized();
             return;
           }
 
           if (outcome.action === 'forbidden') {
-            // BUG-024: keep pendingSubmission until /auth/me confirms role truly lost
+            // BUG-024 & BUG-061: keep pendingSubmission until /auth/me confirms role truly lost
             pendingSubmissionRef.current = outcome.nextPendingSubmission;
+            setPendingSubmission(outcome.nextPendingSubmission);
             persistCurrentDraft({ pendingSubmission: outcome.nextPendingSubmission });
             handleForbidden();
             return;
@@ -2164,9 +2198,16 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [hasChildModalOverSheet, locked, mobileCartOpen]);
 
-  // Action triggers (strictly guarded by orderMode — BUG-034)
+  // Action triggers (strictly guarded by orderMode & synchronous pendingSubmissionRef — BUG-034 & BUG-061)
   const handleSubmitPayLater = () => {
-    if (locked || !shiftState.shift || !canRunNewDraftAction(orderModeRef.current)) return;
+    if (
+      locked ||
+      pendingSubmissionRef.current !== null ||
+      !shiftState.shift ||
+      !canRunNewDraftAction(orderModeRef.current)
+    ) {
+      return;
+    }
     if (!tableId || !selectedTableName) {
       setActionError('Vui lòng chọn một bàn đang trống trước khi gửi pha chế.');
       return;
@@ -2203,7 +2244,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
 
   const handleSubmitAddItems = () => {
     const mode = orderModeRef.current;
-    if (locked || !shiftState.shift || mode.kind !== 'linked_open') return;
+    if (locked || pendingSubmissionRef.current !== null || !shiftState.shift || mode.kind !== 'linked_open') {
+      return;
+    }
     const addedSubtotal = calculateProvisionalSubtotal(draftItems);
     if (draftItems.length === 0 || addedSubtotal === null) return;
     const idempotencyKey = crypto.randomUUID();
@@ -2262,7 +2305,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   };
 
   const handleConfirmPayment = (payments: PaymentInput[], approval?: PaymentConfirmApproval) => {
-    if (locked || !shiftState.shift) return;
+    if (locked || pendingSubmissionRef.current !== null || !shiftState.shift) return;
     const mode = orderModeRef.current;
     const hasVietQr = payments.some((p) => p.method === 'VIETQR');
 
@@ -2352,12 +2395,14 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   };
 
   const handleRetryUncertain = (pin?: string) => {
-    if (!uncertainSubmission || submitting) return;
-    void executeSubmission(uncertainSubmission, true, pin);
+    const current = pendingSubmissionRef.current;
+    if (!current || current.status !== 'uncertain') return;
+    void executeSubmission(current, true, pin);
   };
 
   const handleCancelUncertain = () => {
-    if (!uncertainSubmission || !uncertainSubmission.requiresPinReentry || submitting) return;
+    const current = pendingSubmissionRef.current;
+    if (!current || current.status !== 'uncertain' || !current.requiresPinReentry) return;
     pendingSubmissionRef.current = null;
     setPendingSubmission(null);
     editActions.clearPinError();

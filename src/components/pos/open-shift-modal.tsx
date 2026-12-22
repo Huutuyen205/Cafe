@@ -18,10 +18,12 @@ import {
   clearPendingShiftCommand,
   describeShiftVariance,
   evaluateShiftActionGate,
+  formatShiftSaveFailureMessage,
   loadPendingShiftCommand,
   mapShiftError,
   savePendingShiftCommandIfAllowed,
   type PendingShiftCommand,
+  type SavePendingShiftResult,
 } from '@/modules/shifts/shift-client-rules';
 import { useModalFocus } from './use-modal-focus';
 
@@ -75,6 +77,7 @@ export function OpenShiftModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const submittingRef = useRef(false);
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -110,7 +113,7 @@ export function OpenShiftModal({
     openingCash: number,
     idempotencyKey: string,
     status: 'submitting' | 'uncertain',
-  ): { ok: true } | { ok: false; blockedBy: PendingShiftCommand | null } => {
+  ): SavePendingShiftResult => {
     if (typeof window === 'undefined' || !userId) return { ok: true };
     const cmd: PendingShiftCommand = {
       version: 1,
@@ -123,7 +126,7 @@ export function OpenShiftModal({
     };
     const saveResult = savePendingShiftCommandIfAllowed(window.sessionStorage, cmd);
     if (!saveResult.ok) {
-      if (saveResult.blockedBy) {
+      if (saveResult.reason === 'blocked_by_pending') {
         setLocalPending(saveResult.blockedBy);
         onPendingSaved?.(saveResult.blockedBy);
       }
@@ -142,22 +145,27 @@ export function OpenShiftModal({
     onPendingCleared?.();
   };
 
-  const submitOpenShift = async (openingCash: number, idempotencyKey: string) => {
-    const saved = persistPendingOpen(openingCash, idempotencyKey, 'submitting');
-    if (!saved.ok) {
-      const blocked = evaluateShiftActionGate(saved.blockedBy, { kind: 'open' });
-      setError(
-        blocked.mode === 'blocked_by_pending'
-          ? blocked.reason
-          : 'Không thể lưu khóa gửi mở ca do đang có lệnh chờ khác.',
-      );
-      return;
-    }
-
+  const submitOpenShift = async (
+    openingCash: number,
+    idempotencyKey: string,
+    wasPreviouslyPending: boolean,
+  ) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
 
     try {
+      const saved = persistPendingOpen(openingCash, idempotencyKey, 'submitting');
+      if (!saved.ok) {
+        // BUG-060: Block new command on storage failure with exact cause; allow replaying an
+        // already-in-memory pending command if only storage failed.
+        if (saved.reason === 'blocked_by_pending' || !wasPreviouslyPending) {
+          setError(formatShiftSaveFailureMessage(saved, { kind: 'open' }));
+          return;
+        }
+      }
+
       const res = await fetchFloorJsonWithTimeout<CurrentShiftDto & PosApiErrorBody>(
         '/api/v1/shifts/open',
         {
@@ -217,13 +225,14 @@ export function OpenShiftModal({
         );
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
     // Re-read storage at submit time to guarantee no overwrite of another pending command (BUG-057)
     const latestPending =
@@ -240,7 +249,11 @@ export function OpenShiftModal({
     }
 
     if (latestGate.mode === 'replay_existing' && latestGate.pending.kind === 'open') {
-      await submitOpenShift(latestGate.pending.openingCash, latestGate.pending.idempotencyKey);
+      await submitOpenShift(
+        latestGate.pending.openingCash,
+        latestGate.pending.idempotencyKey,
+        true,
+      );
       return;
     }
 
@@ -250,7 +263,7 @@ export function OpenShiftModal({
     }
 
     const key = crypto.randomUUID();
-    await submitOpenShift(parsedCash, key);
+    await submitOpenShift(parsedCash, key, false);
   };
 
   const handleDiscardPending = () => {

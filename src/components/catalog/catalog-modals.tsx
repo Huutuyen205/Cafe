@@ -144,12 +144,14 @@ export function CategoryModal({
   const [status, setStatus] = useState<CategoryStatus>(editing?.status ?? 'ACTIVE');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const parsedSortPreview = parseVndInput(sortOrder);
   const sortOrderInvalid = sortOrder.trim().length > 0 && parsedSortPreview === null;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -182,6 +184,7 @@ export function CategoryModal({
       };
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const endpoint = editing
@@ -201,7 +204,6 @@ export function CategoryModal({
           return;
         }
         setError(mapped.message);
-        setSaving(false);
         return;
       }
       await onSaved(
@@ -211,6 +213,8 @@ export function CategoryModal({
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Vui lòng thử lưu lại.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -359,6 +363,8 @@ export function ItemModal({
   const [reloading, setReloading] = useState(false);
   const [codeError, setCodeError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const reloadingRef = useRef(false);
 
   const parsedBasePreview = parseVndInput(basePrice);
   const basePriceInvalid = basePrice.trim().length > 0 && parsedBasePreview === null;
@@ -399,7 +405,8 @@ export function ItemModal({
   };
 
   const handleReloadLatest = async () => {
-    if (!baseItem || !onReloadItem) return;
+    if (!baseItem || !onReloadItem || reloadingRef.current || savingRef.current) return;
+    reloadingRef.current = true;
     setReloading(true);
     setInfoNotice(null);
     try {
@@ -430,13 +437,14 @@ export function ItemModal({
     } catch {
       setError('Lỗi kết nối khi tải bản mới nhất. Vui lòng thử lại.');
     } finally {
+      reloadingRef.current = false;
       setReloading(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (priceConflict) return;
+    if (priceConflict || savingRef.current || reloadingRef.current) return;
     setError(null);
     setInfoNotice(null);
     setCodeError(false);
@@ -547,6 +555,7 @@ export function ItemModal({
       };
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const endpoint = baseItem ? `/api/v1/catalog/items/${baseItem.id}` : '/api/v1/catalog/items';
@@ -570,7 +579,6 @@ export function ItemModal({
           setPriceConflict(true);
         }
         setError(mapped.message);
-        setSaving(false);
         return;
       }
       await onSaved(
@@ -578,6 +586,8 @@ export function ItemModal({
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Vui lòng thử lưu lại.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -970,12 +980,14 @@ export function ModifierModal({
   const [status, setStatus] = useState<ModifierStatus>(editing?.status ?? 'AVAILABLE');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const parsedPreview = parseVndInput(price);
   const priceInvalid = price.trim().length > 0 && parsedPreview === null;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -1008,6 +1020,7 @@ export function ModifierModal({
       };
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const endpoint = editing
@@ -1027,7 +1040,6 @@ export function ModifierModal({
           return;
         }
         setError(mapped.message);
-        setSaving(false);
         return;
       }
       await onSaved(
@@ -1037,6 +1049,8 @@ export function ModifierModal({
       );
     } catch {
       setError('Lỗi kết nối máy chủ. Vui lòng thử lưu lại.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

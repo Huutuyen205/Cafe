@@ -7,11 +7,13 @@ import {
   calculateSplitPreview,
   computeDraftPayableTotal,
   computeRemainingLockSeconds,
+  evaluateSubmissionEntry,
   filterEligibleApprovers,
   formatExternalOrderStatusNotice,
   getDiscountApprovalRequirement,
   getVoidApprovalRequirement,
   isLastActiveOrderItem,
+  isOwnUncertainOrderOutcome,
   isOwnerRequiredForDiscount,
   validatePinFormat,
   validateReasonText,
@@ -476,5 +478,108 @@ describe('T-023 Rules 5, 6, 7, 8 & BUG-036', () => {
     expect(mergeNotice).toContain('Đã gộp');
     expect(mergeNotice).toContain('mở đơn đích');
     expect(mergeNotice).not.toMatch(/\b(PAID|VOIDED|MERGED)\b/);
+  });
+
+  it('BUG-061: evaluateSubmissionEntry chặn gửi trùng đồng bộ và không cho ghi đè lệnh chưa rõ kết quả', () => {
+    const submittingCreate: PendingSubmission = {
+      kind: 'create',
+      idempotencyKey: 'k-1',
+      hasVietQr: false,
+      orderCode: null,
+      status: 'submitting',
+      expectedTotal: 25000,
+      payload: {
+        idempotencyKey: 'k-1',
+        serviceType: 'TAKEAWAY',
+        paymentMode: 'PAY_FIRST',
+        draftStartedAt: '2026-12-23T01:00:00.000Z',
+        items: [{ menuItemId: 'm1', modifierIds: [], quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 25000, receivedAmount: 25000 }],
+      },
+    };
+    const uncertainPay: PendingSubmission = {
+      kind: 'pay',
+      orderId: 'ord-1',
+      idempotencyKey: 'k-pay-1',
+      hasVietQr: false,
+      orderCode: 'ORD-20261223-0684',
+      status: 'uncertain',
+      expectedTotal: 35000,
+      payload: {
+        idempotencyKey: 'k-pay-1',
+        version: 1,
+        payments: [{ method: 'CASH', amount: 35000, receivedAmount: 35000 }],
+      },
+    };
+
+    // Fresh submission allowed when idle
+    expect(evaluateSubmissionEntry(null, { kind: 'create', idempotencyKey: 'k-1' }, false)).toEqual({
+      allow: true,
+    });
+    // Stale retry rejected when idle
+    expect(evaluateSubmissionEntry(null, { kind: 'pay', idempotencyKey: 'k-pay-1' }, true)).toEqual({
+      allow: false,
+      reason: 'missing_uncertain',
+    });
+
+    // Same-tick duplicate call while submitting is blocked synchronously
+    expect(
+      evaluateSubmissionEntry(submittingCreate, { kind: 'create', idempotencyKey: 'k-2' }, false),
+    ).toEqual({ allow: false, reason: 'already_submitting' });
+    expect(
+      evaluateSubmissionEntry(submittingCreate, { kind: 'create', idempotencyKey: 'k-1' }, true),
+    ).toEqual({ allow: false, reason: 'already_submitting' });
+
+    // While an uncertain submission exists, any different key or non-retry call is blocked
+    expect(
+      evaluateSubmissionEntry(uncertainPay, { kind: 'pay', idempotencyKey: 'k-pay-2' }, false),
+    ).toEqual({ allow: false, reason: 'uncertain_exists' });
+    expect(
+      evaluateSubmissionEntry(uncertainPay, { kind: 'pay', idempotencyKey: 'k-pay-2' }, true),
+    ).toEqual({ allow: false, reason: 'uncertain_exists' });
+    expect(
+      evaluateSubmissionEntry(uncertainPay, { kind: 'discount', idempotencyKey: 'k-pay-1' }, true),
+    ).toEqual({ allow: false, reason: 'uncertain_exists' });
+    expect(
+      evaluateSubmissionEntry(uncertainPay, { kind: 'pay', idempotencyKey: 'k-pay-1' }, false),
+    ).toEqual({ allow: false, reason: 'uncertain_exists' });
+
+    // Retrying the exact same uncertain command with the exact same key is allowed
+    expect(
+      evaluateSubmissionEntry(uncertainPay, { kind: 'pay', idempotencyKey: 'k-pay-1' }, true),
+    ).toEqual({ allow: true });
+  });
+
+  it('BUG-068: isOwnUncertainOrderOutcome nhận diện đúng lệnh thu/hủy/gộp chưa rõ của chính đơn đó', () => {
+    const uncertainPay: PendingSubmission = {
+      kind: 'pay',
+      orderId: 'ord-1',
+      idempotencyKey: 'k-pay-1',
+      hasVietQr: false,
+      orderCode: 'ORD-1',
+      status: 'uncertain',
+      expectedTotal: 35000,
+      payload: {
+        idempotencyKey: 'k-pay-1',
+        version: 1,
+        payments: [{ method: 'CASH', amount: 35000, receivedAmount: 35000 }],
+      },
+    };
+    const uncertainVoidOrder: PendingSubmission = {
+      kind: 'void_order',
+      orderId: 'ord-1',
+      idempotencyKey: 'k-void-1',
+      hasVietQr: false,
+      orderCode: 'ORD-1',
+      status: 'uncertain',
+      payload: { idempotencyKey: 'k-void-1', version: 1, reason: 'Khách hủy' },
+    };
+
+    expect(isOwnUncertainOrderOutcome(uncertainPay, { id: 'ord-1', status: 'PAID' })).toBe(true);
+    expect(isOwnUncertainOrderOutcome(uncertainPay, { id: 'ord-1', status: 'VOIDED' })).toBe(false);
+    expect(isOwnUncertainOrderOutcome(uncertainPay, { id: 'ord-1', status: 'SUBMITTED' })).toBe(false);
+    expect(isOwnUncertainOrderOutcome(uncertainPay, { id: 'ord-2', status: 'PAID' })).toBe(false);
+    expect(isOwnUncertainOrderOutcome(uncertainVoidOrder, { id: 'ord-1', status: 'VOIDED' })).toBe(true);
+    expect(isOwnUncertainOrderOutcome(null, { id: 'ord-1', status: 'PAID' })).toBe(false);
   });
 });

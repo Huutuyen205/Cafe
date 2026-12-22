@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { canManageUserRole } from '@/modules/auth/policy';
@@ -352,11 +352,14 @@ function CreateStaffModal({
   const [pin, setPin] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const supportsPin = isOwner && (role === 'OWNER' || role === 'MANAGER');
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setErr(null);
     setSaving(true);
     try {
@@ -372,18 +375,19 @@ function CreateStaffModal({
           approvalPin: supportsPin && pin.trim().length > 0 ? pin.trim() : null,
         }),
       });
-      const body = (await res.json()) as {
+      const body = (await res.json().catch(() => ({}))) as {
         username?: string;
         error?: { message?: string };
       };
       if (!res.ok) {
         setErr(body.error?.message || 'Không tạo được tài khoản.');
-        setSaving(false);
         return;
       }
       await onDone(`Đã tạo tài khoản @${body.username}.`);
     } catch {
       setErr('Lỗi kết nối máy chủ.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -394,6 +398,7 @@ function CreateStaffModal({
       style={{ backgroundColor: 'var(--color-overlay)' }}
       role="dialog"
       aria-modal="true"
+      aria-labelledby="create-staff-title"
     >
       <form
         onSubmit={submit}
@@ -404,77 +409,115 @@ function CreateStaffModal({
           boxShadow: 'var(--shadow-modal)',
         }}
       >
-        <h2 className="text-[18px] font-bold">Thêm nhân sự mới</h2>
+        <h2 id="create-staff-title" className="text-[18px] font-bold">
+          Thêm nhân sự mới
+        </h2>
         {err && (
-          <p className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
+          <p role="alert" className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
             {err}
           </p>
         )}
-        <input
-          type="text"
-          required
-          minLength={3}
-          placeholder="Tên đăng nhập (vd: linh.cashier)"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
-        <input
-          type="text"
-          required
-          placeholder="Họ và tên"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as UserRoleType)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        >
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
-        <input
-          type="password"
-          required
-          minLength={8}
-          placeholder="Mật khẩu (>= 8 ký tự)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
-        {supportsPin && (
+        <div className="space-y-1">
+          <label htmlFor="staff-create-username" className="block text-[13px] font-semibold">
+            Tên đăng nhập *
+          </label>
           <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            placeholder="Mã PIN 6 số (tùy chọn)"
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
+            id="staff-create-username"
+            type="text"
+            required
+            minLength={3}
+            disabled={saving}
+            placeholder="Tên đăng nhập (vd: linh.cashier)"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
             style={{ borderColor: 'var(--color-border-strong)' }}
           />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-create-fullname" className="block text-[13px] font-semibold">
+            Họ và tên *
+          </label>
+          <input
+            id="staff-create-fullname"
+            type="text"
+            required
+            disabled={saving}
+            placeholder="Họ và tên"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-create-role" className="block text-[13px] font-semibold">
+            Vai trò *
+          </label>
+          <select
+            id="staff-create-role"
+            disabled={saving}
+            value={role}
+            onChange={(e) => setRole(e.target.value as UserRoleType)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          >
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-create-password" className="block text-[13px] font-semibold">
+            Mật khẩu *
+          </label>
+          <input
+            id="staff-create-password"
+            type="password"
+            required
+            minLength={8}
+            disabled={saving}
+            placeholder="Mật khẩu (>= 8 ký tự)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+        </div>
+        {supportsPin && (
+          <div className="space-y-1">
+            <label htmlFor="staff-create-pin" className="block text-[13px] font-semibold">
+              Mã PIN duyệt 6 số (tùy chọn)
+            </label>
+            <input
+              id="staff-create-pin"
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              disabled={saving}
+              placeholder="Mã PIN 6 số (tùy chọn)"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+              style={{ borderColor: 'var(--color-border-strong)' }}
+            />
+          </div>
         )}
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="min-h-[42px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-40"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[42px] px-5 rounded-xl text-[13px] font-bold cursor-pointer"
+            className="min-h-[44px] px-5 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
             style={{
               backgroundColor: 'var(--color-brand-primary)',
               color: 'var(--color-brand-primary-fg)',
@@ -505,9 +548,12 @@ function EditStaffModal({
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setErr(null);
     setSaving(true);
     try {
@@ -522,15 +568,16 @@ function EditStaffModal({
           ...(password.length > 0 ? { password } : {}),
         }),
       });
-      const body = (await res.json()) as { error?: { message?: string } };
+      const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
         setErr(body.error?.message || 'Cập nhật thất bại.');
-        setSaving(false);
         return;
       }
       await onDone(`Đã cập nhật tài khoản @${user.username}.`);
     } catch {
       setErr('Lỗi kết nối máy chủ.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -541,6 +588,7 @@ function EditStaffModal({
       style={{ backgroundColor: 'var(--color-overlay)' }}
       role="dialog"
       aria-modal="true"
+      aria-labelledby="edit-staff-title"
     >
       <form
         onSubmit={submit}
@@ -551,62 +599,94 @@ function EditStaffModal({
           boxShadow: 'var(--shadow-modal)',
         }}
       >
-        <h2 className="text-[18px] font-bold">Sửa nhân sự (@{user.username})</h2>
+        <h2 id="edit-staff-title" className="text-[18px] font-bold">
+          Sửa nhân sự (@{user.username})
+        </h2>
         {err && (
-          <p className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
+          <p role="alert" className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
             {err}
           </p>
         )}
-        <input
-          type="text"
-          required
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as UserRoleType)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        >
-          {roles.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as UserStatusType)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        >
-          <option value="ACTIVE">{STATUS_LABELS.ACTIVE}</option>
-          <option value="LOCKED">{STATUS_LABELS.LOCKED}</option>
-        </select>
-        <input
-          type="password"
-          minLength={8}
-          placeholder="Đổi mật khẩu mới (để trống nếu giữ nguyên)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full min-h-[42px] rounded-xl border px-3 text-[14px]"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
+        <div className="space-y-1">
+          <label htmlFor="staff-edit-fullname" className="block text-[13px] font-semibold">
+            Họ và tên *
+          </label>
+          <input
+            id="staff-edit-fullname"
+            type="text"
+            required
+            disabled={saving}
+            placeholder="Họ và tên"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-edit-role" className="block text-[13px] font-semibold">
+            Vai trò *
+          </label>
+          <select
+            id="staff-edit-role"
+            disabled={saving}
+            value={role}
+            onChange={(e) => setRole(e.target.value as UserRoleType)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          >
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-edit-status" className="block text-[13px] font-semibold">
+            Trạng thái *
+          </label>
+          <select
+            id="staff-edit-status"
+            disabled={saving}
+            value={status}
+            onChange={(e) => setStatus(e.target.value as UserStatusType)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          >
+            <option value="ACTIVE">{STATUS_LABELS.ACTIVE}</option>
+            <option value="LOCKED">{STATUS_LABELS.LOCKED}</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="staff-edit-password" className="block text-[13px] font-semibold">
+            Mật khẩu mới (tùy chọn)
+          </label>
+          <input
+            id="staff-edit-password"
+            type="password"
+            minLength={8}
+            disabled={saving}
+            placeholder="Đổi mật khẩu mới (để trống nếu giữ nguyên)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border px-3 text-[14px]"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+        </div>
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="min-h-[42px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-40"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[42px] px-5 rounded-xl text-[13px] font-bold cursor-pointer"
+            className="min-h-[44px] px-5 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-60"
             style={{
               backgroundColor: 'var(--color-brand-primary)',
               color: 'var(--color-brand-primary-fg)',
@@ -632,9 +712,12 @@ function SetPinModal({
   const [pin, setPin] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setErr(null);
     setSaving(true);
     try {
@@ -644,15 +727,16 @@ function SetPinModal({
         credentials: 'include',
         body: JSON.stringify({ approvalPin: pin }),
       });
-      const body = (await res.json()) as { error?: { message?: string } };
+      const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
         setErr(body.error?.message || 'Không cập nhật được PIN.');
-        setSaving(false);
         return;
       }
       await onDone(`Đã đặt mã PIN 6 số cho ${user.fullName}.`);
     } catch {
       setErr('Lỗi kết nối máy chủ.');
+    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -663,6 +747,7 @@ function SetPinModal({
       style={{ backgroundColor: 'var(--color-overlay)' }}
       role="dialog"
       aria-modal="true"
+      aria-labelledby="set-pin-title"
     >
       <form
         onSubmit={submit}
@@ -673,38 +758,48 @@ function SetPinModal({
           boxShadow: 'var(--shadow-modal)',
         }}
       >
-        <h2 className="text-[18px] font-bold">Đặt mã PIN duyệt 6 số</h2>
+        <h2 id="set-pin-title" className="text-[18px] font-bold">
+          Đặt mã PIN duyệt 6 số
+        </h2>
         <p className="text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>
           Nhân sự: <strong>{user.fullName}</strong> (@{user.username})
         </p>
         {err && (
-          <p className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
+          <p role="alert" className="text-[13px] font-medium" style={{ color: 'var(--color-status-danger-text)' }}>
             {err}
           </p>
         )}
-        <input
-          type="password"
-          inputMode="numeric"
-          required
-          maxLength={6}
-          placeholder="Nhập đúng 6 chữ số"
-          value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-          className="w-full min-h-[46px] rounded-xl border px-3 text-[18px] text-center tracking-[0.3em] font-bold"
-          style={{ borderColor: 'var(--color-border-strong)' }}
-        />
+        <div className="space-y-1">
+          <label htmlFor="staff-set-pin" className="block text-[13px] font-semibold">
+            Mã PIN duyệt 6 số *
+          </label>
+          <input
+            id="staff-set-pin"
+            type="password"
+            inputMode="numeric"
+            required
+            maxLength={6}
+            disabled={saving}
+            placeholder="Nhập đúng 6 chữ số"
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            className="w-full min-h-[46px] rounded-xl border px-3 text-[18px] text-center tracking-[0.3em] font-bold"
+            style={{ borderColor: 'var(--color-border-strong)' }}
+          />
+        </div>
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="min-h-[42px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer"
+            className="min-h-[44px] px-4 rounded-xl border text-[13px] font-semibold cursor-pointer disabled:opacity-40"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={saving || pin.length !== 6}
-            className="min-h-[42px] px-5 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-5 rounded-xl text-[13px] font-bold cursor-pointer disabled:opacity-50"
             style={{
               backgroundColor: 'var(--color-brand-primary)',
               color: 'var(--color-brand-primary-fg)',

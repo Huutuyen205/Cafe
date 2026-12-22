@@ -11,11 +11,13 @@ import type { CurrentShiftDto, ShiftDetailDto } from '@/modules/shifts/schemas';
 import {
   clearPendingShiftCommand,
   evaluateShiftActionGate,
+  formatShiftSaveFailureMessage,
   loadPendingShiftCommand,
   mapShiftError,
   parseBlindCountedCash,
   savePendingShiftCommandIfAllowed,
   type PendingShiftCommand,
+  type SavePendingShiftResult,
   type ShiftApiErrorBody,
 } from '@/modules/shifts/shift-client-rules';
 
@@ -69,6 +71,7 @@ export function BlindCloseShiftModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const submittingRef = useRef(false);
   const dialogRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -97,7 +100,7 @@ export function BlindCloseShiftModal({
     countedCash: number,
     idempotencyKey: string,
     status: 'submitting' | 'uncertain',
-  ): { ok: true } | { ok: false; blockedBy: PendingShiftCommand | null } => {
+  ): SavePendingShiftResult => {
     const cmd: PendingShiftCommand = {
       version: 1,
       userId,
@@ -112,7 +115,7 @@ export function BlindCloseShiftModal({
     if (typeof window !== 'undefined') {
       const saveResult = savePendingShiftCommandIfAllowed(window.sessionStorage, cmd);
       if (!saveResult.ok) {
-        if (saveResult.blockedBy) {
+        if (saveResult.reason === 'blocked_by_pending') {
           setLocalPending(saveResult.blockedBy);
           onPendingSaved(saveResult.blockedBy);
         }
@@ -132,22 +135,25 @@ export function BlindCloseShiftModal({
     onPendingCleared();
   };
 
-  const submitClose = async (countedCash: number, idempotencyKey: string) => {
-    const saved = persistPending(countedCash, idempotencyKey, 'submitting');
-    if (!saved.ok) {
-      const blocked = evaluateShiftActionGate(saved.blockedBy, { kind: 'close', shiftId: shift.id });
-      setError(
-        blocked.mode === 'blocked_by_pending'
-          ? blocked.reason
-          : 'Không thể tạo khóa chốt ca mới khi đang có lệnh chờ chưa rõ kết quả.',
-      );
-      return;
-    }
-
+  const submitClose = async (
+    countedCash: number,
+    idempotencyKey: string,
+    wasPreviouslyPending: boolean,
+  ) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
 
     try {
+      const saved = persistPending(countedCash, idempotencyKey, 'submitting');
+      if (!saved.ok) {
+        if (saved.reason === 'blocked_by_pending' || !wasPreviouslyPending) {
+          setError(formatShiftSaveFailureMessage(saved, { kind: 'close', shiftId: shift.id }));
+          return;
+        }
+      }
+
       const res = await fetchFloorJsonWithTimeout<{ shift?: ShiftDetailDto } & ShiftApiErrorBody>(
         '/api/v1/shifts/current/close',
         {
@@ -213,13 +219,14 @@ export function BlindCloseShiftModal({
         );
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
     // Re-read storage at submit time so a new key can NEVER overwrite an existing pending command (BUG-057)
     const latestPending =
@@ -236,7 +243,11 @@ export function BlindCloseShiftModal({
     }
 
     if (latestGate.mode === 'replay_existing' && latestGate.pending.kind === 'close') {
-      await submitClose(latestGate.pending.countedCash, latestGate.pending.idempotencyKey);
+      await submitClose(
+        latestGate.pending.countedCash,
+        latestGate.pending.idempotencyKey,
+        true,
+      );
       return;
     }
 
@@ -252,7 +263,7 @@ export function BlindCloseShiftModal({
     }
 
     const key = crypto.randomUUID();
-    await submitClose(parsed.amount, key);
+    await submitClose(parsed.amount, key, false);
   };
 
   const confirmedAmount = replayClosePending

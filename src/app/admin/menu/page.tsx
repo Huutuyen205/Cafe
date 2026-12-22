@@ -54,8 +54,9 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
   const [modifierQuery, setModifierQuery] = useState('');
   const [modifierStatusFilter, setModifierStatusFilter] = useState<ModifierStatus | ''>('');
 
-  // Per-row quick availability toggle lock
+  // Per-row quick availability toggle lock (state + synchronous ref for BUG-061)
   const [toggling, setToggling] = useState<Record<string, boolean>>({});
+  const togglingRef = useRef<Set<string>>(new Set());
 
   // Modals
   const [categoryModal, setCategoryModal] = useState<{ open: boolean; editing: CategoryDto | null }>({
@@ -178,9 +179,10 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
   const toggleItemAvailability = async (item: FlattenedItem) => {
     if (item.status === 'ARCHIVED') return;
     const key = `item:${item.id}`;
-    if (toggling[key]) return;
+    if (togglingRef.current.has(key)) return;
     const nextAvailable = item.status !== 'AVAILABLE';
 
+    togglingRef.current.add(key);
     setToggling((prev) => ({ ...prev, [key]: true }));
     try {
       const res = await fetch(`/api/v1/catalog/items/${item.id}/availability`, {
@@ -210,15 +212,17 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
     } catch {
       showToast('err', 'Lỗi kết nối máy chủ. Không thể cập nhật trạng thái món.');
     } finally {
+      togglingRef.current.delete(key);
       setToggling((prev) => ({ ...prev, [key]: false }));
     }
   };
 
   const toggleModifierAvailability = async (mod: ModifierDto) => {
     const key = `modifier:${mod.id}`;
-    if (toggling[key]) return;
+    if (togglingRef.current.has(key)) return;
     const nextAvailable = mod.status !== 'AVAILABLE';
 
+    togglingRef.current.add(key);
     setToggling((prev) => ({ ...prev, [key]: true }));
     try {
       const res = await fetch(`/api/v1/catalog/modifiers/${mod.id}/availability`, {
@@ -248,6 +252,7 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
     } catch {
       showToast('err', 'Lỗi kết nối máy chủ. Không thể cập nhật trạng thái topping.');
     } finally {
+      togglingRef.current.delete(key);
       setToggling((prev) => ({ ...prev, [key]: false }));
     }
   };

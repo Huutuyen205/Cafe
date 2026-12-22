@@ -85,3 +85,10 @@ Bắt đầu T-050, UAT vòng 1: Claude đóng Chủ quán và Quản lý, Codex
 ## UAT vòng 1 ngày 23/12/2026
 
 Đã chạy đủ ba vai, kết quả ở UAT.md và docs/uat/V1-*.md. Hai lỗi Cao: BUG-061 thu trùng, BUG-062 hủy món không có cảnh báo. Claude sửa BUG-018 và BUG-066 ở backend, chờ Codex kiểm. Antigravity sửa phần giao diện theo .local-db/T-050-sua1.md và là AI duy nhất sửa mã. Đạt hết mới chạy vòng 2.
+
+## Sửa xong lỗi UAT vòng 1 ngày 23/12/2026
+
+Antigravity tái hiện 8 lỗi giao diện rồi sửa, thử lại trên trình duyệt. Phiếu: docs/ban-giao/T-050-sua-vong-1.md. Claude đọc toàn bộ phần sửa, tự chạy `node .local-db/check-nhanh.mjs`: mã 0, đơn vị 128/128, tích hợp 105/105, build 40/40. Đã đóng BUG-060 đến 065, 067, 068.
+BUG-018: test đo thời gian trượt 1 trong 3 lượt của Codex nên Claude đổi sang đếm số lần kiểm mật khẩu, bỏ bản sửa thì test đỏ. Chờ Codex kiểm test mới. BUG-066 chờ xem dòng nhật ký mới ở vòng 2.
+Chưa thử: loa thật; bấm đúp từng hộp ở /admin/menu và /admin/tables, gỡ giảm, chuyển, tách, gộp, giữ mã VietQR trên trình duyệt; 401 và 403 ở từng nút quản trị. Đưa vào UAT vòng 2 và 3.
+Tiếp theo: UAT vòng 2, Codex đóng Chủ quán và Quản lý, Antigravity đóng Thu ngân, Claude đóng Pha chế.

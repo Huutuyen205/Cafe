@@ -21,21 +21,37 @@ import { ROLE_LABELS, type UserPublicDto, type UserRoleType } from '@/modules/au
 import {
   chunkItemIds,
   collectUnackedItemIds,
+  collectVoidedItemIds,
   computeClockOffsetMs,
   countKdsQueueStats,
   createKdsAdvanceGuard,
+  detectNewlyVoidedItems,
   findNewActiveTicketKeys,
+  formatKdsVoidAnnouncement,
+  formatKdsVoidLocation,
+  formatShortOrderCode,
   getKdsConnectionAnnouncement,
   getNextVoidExpiryDelayMs,
   getServerNowMs,
   getVisibleKdsTickets,
   KDS_ACTION_COOLDOWN_MS,
   KDS_POLL_INTERVAL_MS,
+  readKdsSoundPreference,
+  reconcileOffscreenNewTickets,
+  resolveKdsSoundStatus,
+  snapshotItemStatuses,
   ticketKey,
+  writeKdsSoundPreference,
   type KdsAdvanceKind,
+  type KdsSoundStatus,
+  type KdsVoidAlertItem,
 } from '@/modules/kds/client-policy';
-import type { KdsQueueDto, KdsTicket } from '@/modules/kds/schemas';
-import { playKdsNewTicketChime } from './kds-sound';
+import type { KdsItem, KdsQueueDto, KdsTicket } from '@/modules/kds/schemas';
+import {
+  playKdsNewTicketChime,
+  playKdsVoidAlertSound,
+  tryUnlockKdsAudio,
+} from './kds-sound';
 import { KdsTicketCard } from './kds-ticket-card';
 import { OutOfStockDrawer } from './out-of-stock-drawer';
 
@@ -71,7 +87,11 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [cooldownKeys, setCooldownKeys] = useState<Set<string>>(() => new Set());
   const [newTicketKeys, setNewTicketKeys] = useState<Set<string>>(() => new Set());
-  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [unseenNewTicketKeys, setUnseenNewTicketKeys] = useState<string[]>([]);
+  const [voidAlerts, setVoidAlerts] = useState<KdsVoidAlertItem[]>([]);
+  const [voidLiveAnnouncement, setVoidLiveAnnouncement] = useState('');
+  const [soundStatus, setSoundStatus] = useState<KdsSoundStatus>('off');
+  const [soundPromptDismissed, setSoundPromptDismissed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [catalogEventVersion, setCatalogEventVersion] = useState(0);
 
@@ -92,8 +112,11 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
   const hasLoadedInitialRef = useRef(false);
   const hasOffsetRef = useRef(false);
   const seenTicketKeysRef = useRef<Set<string>>(new Set());
+  const seenItemStatusRef = useRef<Map<string, KdsItem['status']>>(new Map());
+  const notifiedVoidIdsRef = useRef<Set<string>>(new Set());
   const ackInFlightRef = useRef<Set<string>>(new Set());
-  const soundEnabledRef = useRef(soundEnabled);
+  const soundStatusRef = useRef<KdsSoundStatus>('off');
+  const visibleTicketsRef = useRef<KdsTicket[]>([]);
   const noticeTimerRef = useRef<number | null>(null);
   const highlightTimersRef = useRef<Map<string, number>>(new Map());
   const cooldownTimersRef = useRef<Map<string, number>>(new Map());
@@ -103,8 +126,106 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
   const runFollowUpPollRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    soundEnabledRef.current = soundEnabled;
-  }, [soundEnabled]);
+    soundStatusRef.current = soundStatus;
+  }, [soundStatus]);
+
+  // BUG-065: Ensure html/body use KDS dark canvas background while on /kds so scrolling deep
+  // or opening the OutOfStockDrawer never reveals light-mode #FAF6F0 strip at the top edge.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevBodyBg = body.style.backgroundColor;
+    html.style.backgroundColor = 'var(--color-kds-bg-canvas)';
+    body.style.backgroundColor = 'var(--color-kds-bg-canvas)';
+    return () => {
+      html.style.backgroundColor = prevHtmlBg;
+      body.style.backgroundColor = prevBodyBg;
+    };
+  }, []);
+
+  // BUG-063: Restore remembered sound preference truthfully (never show "Bật" if autoplay blocked).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const wantsSound = readKdsSoundPreference(window.localStorage);
+    if (!wantsSound) return;
+    const timer = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      soundStatusRef.current = 'needs_unlock';
+      setSoundStatus('needs_unlock');
+      void tryUnlockKdsAudio().then((audioState) => {
+        if (!mountedRef.current) return;
+        const resolved = resolveKdsSoundStatus(true, audioState);
+        soundStatusRef.current = resolved;
+        setSoundStatus(resolved);
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const collectVisibleTicketKeysInViewport = useCallback((): Set<string> => {
+    const visible = new Set<string>();
+    if (typeof window === 'undefined' || typeof document === 'undefined') return visible;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const nodes = document.querySelectorAll<HTMLElement>('[data-ticket-key]');
+    for (const el of nodes) {
+      const key = el.getAttribute('data-ticket-key');
+      if (!key) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 0 && rect.bottom > 40 && rect.top < vh - 40 && rect.right > 0 && rect.left < vw) {
+        visible.add(key);
+      }
+    }
+    return visible;
+  }, []);
+
+  const scrollToTicketKey = useCallback((tkKey: string) => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const nodes = document.querySelectorAll<HTMLElement>('[data-ticket-key]');
+    for (const el of nodes) {
+      if (el.getAttribute('data-ticket-key') === tkKey) {
+        const distance = Math.abs(el.getBoundingClientRect().top);
+        const behavior: ScrollBehavior = distance > window.innerHeight * 2 ? 'auto' : 'smooth';
+        el.scrollIntoView({ behavior, block: 'center' });
+        return;
+      }
+    }
+  }, []);
+
+  const handleEnableSound = useCallback(async () => {
+    const audioState = await tryUnlockKdsAudio();
+    if (!mountedRef.current) return;
+    const next = resolveKdsSoundStatus(true, audioState);
+    if (typeof window !== 'undefined') {
+      writeKdsSoundPreference(window.localStorage, true);
+    }
+    soundStatusRef.current = next;
+    setSoundStatus(next);
+    if (next === 'on') {
+      setSoundPromptDismissed(false);
+      playKdsNewTicketChime();
+    } else {
+      setSoundPromptDismissed(false);
+      setNotice({
+        kind: 'warn',
+        text: 'Trình duyệt đang chặn phát âm thanh — vui lòng chạm lại nút "Chạm để bật âm".',
+      });
+    }
+  }, []);
+
+  const handleToggleSound = useCallback(async () => {
+    if (soundStatusRef.current === 'on') {
+      if (typeof window !== 'undefined') {
+        writeKdsSoundPreference(window.localStorage, false);
+      }
+      soundStatusRef.current = 'off';
+      setSoundStatus('off');
+      return;
+    }
+    await handleEnableSound();
+  }, [handleEnableSound]);
 
   const showNotice = useCallback((kind: 'info' | 'warn', text: string) => {
     setNotice({ kind, text });
@@ -142,6 +263,9 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
     setTickets([]);
     setBusyKeys(new Set());
     setCooldownKeys(new Set());
+    setUnseenNewTicketKeys([]);
+    setVoidAlerts([]);
+    setVoidLiveAnnouncement('');
     setHasSucceededOnce(false);
     setInitialLoading(false);
     setDrawerOpen(false);
@@ -296,19 +420,69 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
         // Rule 4: changed === false means keep current tickets intact (empty array is NOT empty queue).
         if (payload.changed) {
           const isFirst = !hasLoadedInitialRef.current;
+          const serverNowMs = getServerNowMs(nowLocal, nextOffset);
           const addedKeys = findNewActiveTicketKeys(
             seenTicketKeysRef.current,
             payload.tickets,
             isFirst,
           );
+          // BUG-062: Pure newly-voided item detection (no false alerts on reload, SSE+poll overlap, or merge/transfer/split)
+          const newlyVoided = detectNewlyVoidedItems({
+            previousItemStatuses: seenItemStatusRef.current,
+            notifiedVoidIds: notifiedVoidIdsRef.current,
+            nextTickets: payload.tickets,
+            serverNowMs,
+            isInitialLoad: isFirst,
+          });
+
           seenTicketKeysRef.current = new Set(payload.tickets.map((t) => ticketKey(t)));
+          seenItemStatusRef.current = snapshotItemStatuses(payload.tickets);
+          if (isFirst) {
+            notifiedVoidIdsRef.current = collectVoidedItemIds(payload.tickets);
+          } else {
+            for (const v of newlyVoided) {
+              notifiedVoidIdsRef.current.add(v.itemId);
+            }
+          }
           hasLoadedInitialRef.current = true;
           setTickets(payload.tickets);
 
+          const nextVisibleTickets = getVisibleKdsTickets(payload.tickets, serverNowMs);
           if (addedKeys.length > 0) {
             markTicketsHighlighted(addedKeys);
-            if (soundEnabledRef.current) {
-              playKdsNewTicketChime();
+            // Record newly arrived keys; post-paint effect prunes any that are already visible in viewport
+            setUnseenNewTicketKeys((prev) =>
+              reconcileOffscreenNewTickets({
+                currentUnseenKeys: prev,
+                newlyAddedKeys: addedKeys,
+                visibleTickets: nextVisibleTickets,
+                visibleInViewportKeys: new Set(),
+              }),
+            );
+            if (soundStatusRef.current === 'on') {
+              const played = playKdsNewTicketChime();
+              if (!played) {
+                soundStatusRef.current = 'needs_unlock';
+                setSoundStatus('needs_unlock');
+                setSoundPromptDismissed(false);
+              }
+            }
+          }
+
+          if (newlyVoided.length > 0) {
+            setVoidAlerts((prev) => {
+              const existingIds = new Set(prev.map((a) => a.itemId));
+              const fresh = newlyVoided.filter((v) => !existingIds.has(v.itemId));
+              return [...fresh, ...prev].slice(0, 6);
+            });
+            setVoidLiveAnnouncement(formatKdsVoidAnnouncement(newlyVoided));
+            if (soundStatusRef.current === 'on') {
+              const played = playKdsVoidAlertSound();
+              if (!played) {
+                soundStatusRef.current = 'needs_unlock';
+                setSoundStatus('needs_unlock');
+                setSoundPromptDismissed(false);
+              }
             }
           }
         } else if (!hasLoadedInitialRef.current) {
@@ -438,6 +612,46 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
     () => getVisibleKdsTickets(tickets, getServerNowMs(voidCutoffNowMs, clockOffsetMs)),
     [clockOffsetMs, tickets, voidCutoffNowMs],
   );
+
+  useEffect(() => {
+    visibleTicketsRef.current = visibleTickets;
+  }, [visibleTickets]);
+
+  // BUG-063: Reconcile off-screen new tickets after render and on scroll/resize so
+  // "Có N phiếu mới" shows strictly when new tickets are outside the viewport.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+    const syncViewportVisibility = () => {
+      rafId = null;
+      const visibleInViewport = collectVisibleTicketKeysInViewport();
+      setUnseenNewTicketKeys((prev) => {
+        if (prev.length === 0) return prev;
+        const next = reconcileOffscreenNewTickets({
+          currentUnseenKeys: prev,
+          newlyAddedKeys: [],
+          visibleTickets: visibleTicketsRef.current,
+          visibleInViewportKeys: visibleInViewport,
+        });
+        if (next.length === prev.length && next.every((k, i) => k === prev[i])) {
+          return prev;
+        }
+        return next;
+      });
+    };
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(syncViewportVisibility);
+    };
+    scheduleSync();
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleSync);
+      window.removeEventListener('resize', scheduleSync);
+    };
+  }, [collectVisibleTicketKeysInViewport, visibleTickets]);
 
   useEffect(() => {
     const serverNowMs = getServerNowMs(Date.now(), clockOffsetMs);
@@ -797,6 +1011,16 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
             {connectionAnnouncement}
           </div>
+          {/* BUG-062: Dedicated assertive live region for newly voided items */}
+          <div
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            data-kds-void-live="true"
+            className="sr-only"
+          >
+            {voidLiveAnnouncement}
+          </div>
           <button
             type="button"
             onClick={() => void fetchQueue('manual')}
@@ -839,28 +1063,35 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
 
           <button
             type="button"
-            aria-pressed={soundEnabled}
-            onClick={() => {
-              const next = !soundEnabled;
-              setSoundEnabled(next);
-              if (next) playKdsNewTicketChime();
-            }}
+            aria-pressed={soundStatus === 'on'}
+            data-kds-sound-status={soundStatus}
+            onClick={() => void handleToggleSound()}
             className="min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer"
             style={
-              soundEnabled
+              soundStatus === 'on'
                 ? {
                     backgroundColor: 'var(--color-kds-success-subtle)',
                     borderColor: 'var(--color-kds-success-bg)',
                     color: '#86EFAC',
                   }
-                : {
-                    backgroundColor: 'var(--color-kds-surface-card)',
-                    borderColor: 'var(--color-kds-border-subtle)',
-                    color: 'var(--color-kds-text-secondary)',
-                  }
+                : soundStatus === 'needs_unlock'
+                  ? {
+                      backgroundColor: 'var(--color-kds-note-bg)',
+                      borderColor: 'var(--color-kds-note-border)',
+                      color: '#FDE68A',
+                    }
+                  : {
+                      backgroundColor: 'var(--color-kds-surface-card)',
+                      borderColor: 'var(--color-kds-border-subtle)',
+                      color: 'var(--color-kds-text-secondary)',
+                    }
             }
           >
-            {soundEnabled ? '🔔 Âm báo: Bật' : '🔕 Âm báo: Tắt'}
+            {soundStatus === 'on'
+              ? '🔔 Âm báo: Bật'
+              : soundStatus === 'needs_unlock'
+                ? '🔇 Chạm để bật âm'
+                : '🔕 Âm báo: Tắt'}
           </button>
 
           <button
@@ -991,6 +1222,51 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           </div>
         )}
 
+        {/* BUG-063: Clear dismissible reminder when sound is off or awaiting browser unlock */}
+        {soundStatus !== 'on' && !soundPromptDismissed && (
+          <div
+            role="status"
+            data-kds-sound-reminder="true"
+            className="rounded-xl border px-4 py-2.5 text-[13px] flex flex-wrap items-center justify-between gap-2.5"
+            style={{
+              backgroundColor: 'var(--color-kds-note-bg)',
+              borderColor: 'var(--color-kds-note-border)',
+              color: '#FDE68A',
+            }}
+          >
+            <span className="font-semibold">
+              {soundStatus === 'needs_unlock'
+                ? 'Trình duyệt đang chặn tự phát âm thanh sau khi tải lại — chạm "Bật âm báo" để nghe tiếng phiếu mới và cảnh báo hủy món.'
+                : 'Âm báo KDS đang tắt — bật âm để nghe ngay khi có phiếu mới hoặc món đang pha bị hủy.'}
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleEnableSound()}
+                className="min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-kds-accent-amber)',
+                  color: '#161210',
+                }}
+              >
+                Bật âm báo
+              </button>
+              <button
+                type="button"
+                onClick={() => setSoundPromptDismissed(true)}
+                className="min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-kds-surface-card)',
+                  borderColor: 'var(--color-kds-note-border)',
+                  color: '#FDE68A',
+                }}
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        )}
+
         {notice && (
           <div
             role="status"
@@ -1072,6 +1348,123 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           </section>
         )}
       </main>
+
+      {/* BUG-062: Always-visible floating void alerts (fixed top-right, stays visible while scrolling) */}
+      {voidAlerts.length > 0 && (
+        <aside
+          aria-label="Cảnh báo hủy món"
+          data-kds-void-alert="true"
+          className="fixed top-3 right-3 left-3 sm:left-auto sm:w-[440px] z-40 space-y-2 pointer-events-none"
+        >
+          {voidAlerts.length > 1 && (
+            <div className="flex justify-end pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => setVoidAlerts([])}
+                className="min-h-[44px] px-3.5 rounded-xl border text-[12px] font-extrabold shadow-lg cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--color-kds-surface-header)',
+                  borderColor: 'var(--color-kds-void-border)',
+                  color: '#FECACA',
+                }}
+              >
+                Đóng tất cả ({voidAlerts.length} cảnh báo hủy)
+              </button>
+            </div>
+          )}
+          {voidAlerts.map((alert) => {
+            const loc = formatKdsVoidLocation(alert);
+            return (
+              <div
+                key={alert.itemId}
+                data-kds-void-alert-item={alert.itemId}
+                data-was-in-progress={alert.wasInProgress ? 'true' : 'false'}
+                className="pointer-events-auto rounded-2xl border-2 p-3.5 shadow-2xl space-y-2"
+                style={{
+                  backgroundColor: 'var(--color-kds-void-bg)',
+                  borderColor: 'var(--color-kds-void-border)',
+                  color: '#FFFFFF',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <span
+                      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide"
+                      style={{
+                        backgroundColor: alert.wasInProgress
+                          ? 'var(--color-kds-danger-bg)'
+                          : 'var(--color-kds-note-bg)',
+                        color: alert.wasInProgress ? '#FFFFFF' : '#FDE68A',
+                      }}
+                    >
+                      {alert.wasInProgress
+                        ? '⛔ MÓN ĐANG PHA BỊ HỦY — DỪNG NGAY'
+                        : '✕ MÓN BỊ HỦY — KHÔNG PHA'}
+                    </span>
+                    <div className="text-[16px] font-extrabold leading-snug">
+                      ×{alert.quantity} {alert.itemName}
+                      {alert.sizeName ? ` (${alert.sizeName})` : ''}
+                    </div>
+                    <div className="text-[13px] font-semibold" style={{ color: '#FECACA' }}>
+                      {loc} · <span className="font-mono">{formatShortOrderCode(alert.orderCode)}</span>{' '}
+                      <span className="font-mono text-[12px] opacity-85">({alert.orderCode})</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => scrollToTicketKey(alert.ticketKey)}
+                    className="min-h-[44px] px-3.5 rounded-xl border text-[13px] font-bold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-kds-surface-card)',
+                      borderColor: 'var(--color-kds-void-border)',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    Xem phiếu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVoidAlerts((prev) => prev.filter((item) => item.itemId !== alert.itemId))
+                    }
+                    className="min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--color-kds-danger-bg)',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    Đã biết
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </aside>
+      )}
+
+      {/* BUG-063: Floating button when new active tickets are outside viewport (FIFO earliest first) */}
+      {unseenNewTicketKeys.length > 0 && (
+        <button
+          type="button"
+          data-kds-new-tickets-jump="true"
+          onClick={() => {
+            const targetKey = unseenNewTicketKeys[0];
+            if (targetKey) {
+              scrollToTicketKey(targetKey);
+            }
+          }}
+          className="fixed bottom-5 right-5 z-30 min-h-[48px] px-5 rounded-full border-2 text-[14px] font-extrabold shadow-2xl cursor-pointer tabular-nums"
+          style={{
+            backgroundColor: 'var(--color-kds-accent-amber)',
+            borderColor: '#161210',
+            color: '#161210',
+          }}
+        >
+          ↓ Có {unseenNewTicketKeys.length} phiếu mới
+        </button>
+      )}
 
       <OutOfStockDrawer
         open={drawerOpen}

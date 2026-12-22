@@ -10,6 +10,7 @@ import {
   describeShiftVariance,
   evaluateShiftActionGate,
   formatReconciliationMoney,
+  formatShiftSaveFailureMessage,
   getShiftPendingStorageKey,
   loadPendingShiftCommand,
   mapShiftError,
@@ -448,5 +449,44 @@ describe('shift-client-rules: BUG-057 pending command gate & anti-overwrite rule
     expect(describePendingShiftCommand(pendingExplain).title).toBe('lệnh gửi giải trình');
     expect(shouldWarnBeforeShiftLogout(null)).toBe(false);
     expect(shouldWarnBeforeShiftLogout(pendingClose)).toBe(true);
+  });
+
+  it('distinguishes browser storage failure from another pending command across all 3 shift actions (BUG-060)', () => {
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => undefined,
+      length: 0,
+      key: () => null,
+    };
+
+    const openSave = savePendingShiftCommandIfAllowed(quotaStorage, pendingOpen);
+    expect(openSave).toEqual({ ok: false, reason: 'storage_unavailable', blockedBy: null });
+    if (!openSave.ok) {
+      const openMsg = formatShiftSaveFailureMessage(openSave, { kind: 'open' });
+      const closeMsg = formatShiftSaveFailureMessage(openSave, { kind: 'close', shiftId: 'shift-1' });
+      const explainMsg = formatShiftSaveFailureMessage(openSave, {
+        kind: 'explain',
+        shiftId: 'shift-1',
+      });
+      for (const msg of [openMsg, closeMsg, explainMsg]) {
+        expect(msg).toContain('bộ nhớ tạm');
+        expect(msg).not.toContain('lệnh chờ khác');
+        expect(msg).not.toContain('lệnh ca chờ khác');
+      }
+    }
+
+    // When genuinely blocked by another pending command, message names that command accurately
+    const normalStorage = createMemoryStorage();
+    savePendingShiftCommand(normalStorage, pendingClose);
+    const blocked = savePendingShiftCommandIfAllowed(normalStorage, pendingOpen);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.reason).toBe('blocked_by_pending');
+      const msg = formatShiftSaveFailureMessage(blocked, { kind: 'open' });
+      expect(msg).toContain('lệnh chốt ca');
+    }
   });
 });

@@ -15,6 +15,15 @@ import { GET as approvers } from '@/app/api/v1/auth/approvers/route';
 import { GET as health } from '@/app/api/v1/health/route';
 import { GET as me } from '@/app/api/v1/auth/me/route';
 
+const scryptRuns = vi.hoisted(() => vi.fn());
+vi.mock('node:crypto', async importOriginal => {
+  const real = await importOriginal<typeof import('node:crypto')>();
+  const scrypt = (secret: string, salt: string, length: number, done: (error: Error | null, key: Buffer) => void) => {
+    scryptRuns(secret, length);
+    real.scrypt(secret, salt, length, done);
+  };
+  return { ...real, scrypt };
+});
 const jar = vi.hoisted(() => ({ token: '', set: vi.fn() }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({
@@ -218,16 +227,12 @@ it('rejects control characters in the login name instead of failing with 500 (BU
 
 it('spends the same hashing work on unknown and known usernames (BUG-018)', async () => {
   await db.user.create({ data: { username: 'timing', fullName: 'Timing', role: 'CASHIER', passwordHash: await hashSecret(password) } });
-  const time = async (username: string) => {
-    const start = performance.now();
+  // Counts real scrypt runs instead of measuring time, which depends on machine load.
+  for (const username of ['timing', 'khong-co-tai-khoan']) {
+    scryptRuns.mockClear();
     const response = await login(req({ username, password: 'sai-mat-khau' }));
     expect(response.status).toBe(401);
     expect((await response.json()).error.code).toBe('AUTH_INVALID_CREDENTIALS');
-    return performance.now() - start;
-  };
-  await time('khong-co-0');
-  const known: number[] = [], unknown: number[] = [];
-  for (let i = 1; i <= 4; i++) { known.push(await time('timing')); unknown.push(await time('khong-co-' + i)); }
-  // The fastest run is the least noisy. Without the hash, unknown names finish several times sooner.
-  expect(Math.min(...unknown)).toBeGreaterThan(Math.min(...known) * 0.6);
+    expect(scryptRuns.mock.calls).toEqual([['sai-mat-khau', 64]]);
+  }
 });

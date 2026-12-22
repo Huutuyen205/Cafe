@@ -53,14 +53,14 @@ export function useModalFocus(
     const focusInitial = () => {
       const target = initialFocusRef?.current;
       if (target && !target.hasAttribute('disabled') && container.contains(target)) {
-        target.focus();
+        target.focus({ preventScroll: true });
         return;
       }
       const focusables = getFocusableElements(container);
       if (focusables.length > 0) {
-        focusables[0]!.focus();
+        focusables[0]!.focus({ preventScroll: true });
       } else {
-        container.focus();
+        container.focus({ preventScroll: true });
       }
     };
 
@@ -108,7 +108,7 @@ export function useModalFocus(
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn);
       if (previouslyFocused && previouslyFocused.isConnected) {
-        previouslyFocused.focus();
+        previouslyFocused.focus({ preventScroll: true });
       }
     };
   }, [active, containerRef, initialFocusRef]);
