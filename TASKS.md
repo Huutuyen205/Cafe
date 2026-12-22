@@ -5,11 +5,11 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | Mã | FR | Việc | AI làm | AI review | AI test | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | T-001 | | Khảo sát (G0) | Claude | | | | Xong |
-| T-002 | Tất cả | Yêu cầu V1 (G1) | Claude | Codex | | T-001 | Chờ review |
-| T-003 | Tất cả | Hợp đồng API (G2) | Claude | Codex | | T-002 | Chờ review |
-| T-004 | Tất cả | Đặc tả màn hình, quy ước giao diện (G2) | Antigravity | Claude | | T-002 | Chờ |
-| T-005 | Tất cả | Thiết kế dữ liệu, kế hoạch test (G2) | Codex | Claude | | T-003 | Chờ |
-| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Claude | Antigravity | T-005 | Chờ |
+| T-002 | Tất cả | Yêu cầu V1 (G1) | Claude | Codex | | T-001 | Xong |
+| T-003 | Tất cả | Hợp đồng API (G2) | Claude | Codex | | T-002 | Xong |
+| T-004 | Tất cả | Đặc tả màn hình, quy ước giao diện (G2) | Antigravity | Claude | | T-002 | Xong |
+| T-005 | Tất cả | Thiết kế dữ liệu, kế hoạch test (G2) | Codex | Claude | | T-003 | Xong |
+| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Claude | Antigravity | T-005 | Đang làm |
 | T-011 | E01-REQ-08..10 | Thực đơn: API | Codex | Claude | Antigravity | T-010 | Chờ |
 | T-012 | E01-REQ-08..10 | Thực đơn: màn hình | Antigravity | Codex | Codex | T-011 | Chờ |
 | T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Antigravity | T-010 | Chờ |

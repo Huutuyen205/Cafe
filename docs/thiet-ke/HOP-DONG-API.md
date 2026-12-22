@@ -110,3 +110,59 @@ Phiếu ra khỏi hàng đợi khi mọi món `DONE` hoặc `VOIDED`; riêng mó
 | SCR-03 | `/pos` | SCR-08 | `/admin/staff` |
 | SCR-04 | Hóa đơn 80mm (thành phần in) | SCR-09 | `/shift` (Thu ngân cũng vào được) |
 | SCR-05 | `/kds` | SCR-10 | `/admin/reports` |
+
+## 6. Bổ sung sau review (2026-12-22)
+
+Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Codex (`docs/ban-giao/T-002-003-review-codex-ket-qua.md`) và mục 6 của `DAC-TA-MAN-HINH.md`.
+
+### 6.1 Mã lỗi
+
+| API | Bổ sung |
+|---|---|
+| Mọi API | JSON hỏng: 400 `VALIDATION_ERROR`. Vi phạm unique không được thành 500 |
+| `/auth/login` | 429 `LOGIN_LOCKED`, `details: { remainingSeconds, lockedUntil }` |
+| `GET /users` | MANAGER chỉ thấy CASHIER và BARISTA |
+| API-11, 12, 15, 16 | 409 `NAME_TAKEN` khi trùng tên (tên món được trùng, mã món thì không) |
+| API-13 | 409 `ITEM_ARCHIVED` |
+| API-14 | `?includeInactive=1` chỉ O, M; mặc định chỉ trả khu và bàn đang dùng |
+| API-21, 24, 25, 26 | Nhóm lỗi duyệt: 403 `APPROVAL_REQUIRED`, `APPROVER_ROLE_INSUFFICIENT`, `APPROVER_LOCKED_OR_NO_PIN`; 401 `PIN_INVALID`; 429 `PIN_LOCKED` |
+| API-21 | 409 `ORDER_CODE_INVALID` |
+| API-23 đến 30 | Dùng chung khi phù hợp: 409 `SHIFT_REQUIRED`, `ORDER_NOT_OPEN`, `ORDER_VERSION_CONFLICT`, `TABLE_OCCUPIED`, `TABLE_INACTIVE`, `ITEM_UNAVAILABLE`, `ITEM_ALREADY_VOIDED` |
+| API-52, 53 | 409 `SHIFT_NOT_OPEN`, `EXPLANATION_NOT_REQUIRED`, `EXPLANATION_ALREADY_SUBMITTED` |
+
+### 6.2 Dữ liệu trả về
+
+- `OrderDto` thêm `mergedIntoOrderId`, `paidByName`.
+- `GET /orders`: `items[]` gồm `{ id, code, status, serviceType, tableName, total, submittedAt, paidAt, createdByName, itemCount }`, mới nhất trước.
+- `GET /kds/queue`: món có thêm `acked: boolean`.
+- `GET /shifts/current`: `pendingExplanation: { shiftId, openedAt, closedAt, openingCash, expectedCash, countedCash, variance }`.
+- `GET /shifts?from&to&page`: `{ items, total, page, pageSize }`.
+- API-55: `byDay[{ date, orderCount, total }]`, `byMethod[{ method, amount, count }]`, `byShift[{ shiftId, openedAt, closedAt, openedByName, total, orderCount }]`.
+- API-56: `{ items: [{ menuItemId, name, quantity, revenue }] }`.
+- API-57: `{ items: [{ kind: ORDER|ITEM, orderCode, tableName, itemName, quantity, amount, reason, voidedByName, approvedByName, voidedAt }] }`. Hủy cả đơn là một dòng `ORDER`, không liệt kê lại từng món.
+- API-58: `{ items: [{ id, createdAt, action, targetType, targetId, detail, actorName, approverName }], total, page, pageSize }`.
+- Ngày trong query là `YYYY-MM-DD` giờ Việt Nam, tính cả hai đầu. Trang mặc định 20, tối đa 100.
+
+### 6.3 Quy tắc nghiệp vụ và đồng thời
+
+1. **Idempotency:** kiểm quyền → tra khóa cũ (đúng người, hành động, đường dẫn, nội dung) → trả kết quả cũ **trước khi** kiểm `version` hoặc PIN. API-20 và API-53 cũng nhận `idempotencyKey`. Hash không chứa PIN.
+2. **Duyệt PIN:** máy chủ tự tính mức cần duyệt; không dùng kết quả `/auth/verify-pin` để cấp quyền; đọc lại vai trò, trạng thái người duyệt trong giao dịch ghi.
+3. **Khóa ca:** mọi thay đổi đơn (API-21 đến 30, trừ đọc) giữ `FOR SHARE` ca `OPEN`. Mở và chốt ca dùng chung một advisory lock.
+4. **Tách / gộp đơn đang giảm giá:** gỡ giảm giá cả hai đơn, bảo toàn **tạm tính** (không phải tổng sau giảm); giao diện báo trước khi xác nhận.
+5. **Tổng 0 đ** (giảm 100%): `payments` rỗng, đơn vẫn `PAID`, có `paidShiftId`.
+6. **Ngưỡng 20%:** loại `PERCENT` xét theo số % nhập, `AMOUNT` xét theo `số tiền × 100 > tạm tính × 20`.
+7. **Tách một phần:** giữ `sentAt`, `kdsAckAt`, trạng thái; không báo pha lại. Gộp: lượt của đơn nguồn được đánh số tiếp sau lượt cuối của đơn đích.
+8. **Món hủy trên KDS:** hiện đủ 10 phút kể cả khi là món cuối của phiếu. Món hủy lúc còn `QUEUED` cũng hiện.
+9. **VietQR trả trước:** nếu đã chuyển khoản mà tạo đơn lỗi, giao diện giữ nguyên giỏ, mã đơn và khóa để gửi lại, kèm nhắc "kiểm tra khoản đã nhận trước khi thu lại".
+10. **Đồng bộ:** SSE là chính. Client luôn chạy polling dự phòng 1,5 giây cho KDS (để đạt ≤ 2 giây khi mất SSE) và 2 giây cho POS / sơ đồ bàn, kể cả khi SSE báo đang mở.
+11. **Phiên đăng nhập:** hạn cookie và hạn trong database phải trượt cùng nhau ở mọi API.
+12. **Tiền:** cộng dồn bằng `bigint`; vượt 2.147.483.647 thì 400.
+
+### 6.4 Chỉnh lại `THIET-KE-DU-LIEU.md`
+
+Chấp nhận thiết kế của Codex, **trừ** các điểm sau để V1 đơn giản:
+
+- Không tạo vai runtime riêng, không viết policy riêng. Giữ mô hình hiện có: RLS deny-all + REVOKE với `anon`, `authenticated`; máy chủ dùng vai chủ database.
+- Không viết trigger hoãn để cộng lại tổng tiền liên bảng. Kiểm ở service và test. Vẫn giữ CHECK trong từng bảng và trigger INV-6.
+- Seed cục bộ sinh mật khẩu và PIN ngẫu nhiên rồi ghi vào `.local-db/tai-khoan-thu.json` (nằm trong `.gitignore`) để UAT đăng nhập được. Không in ra log, không đưa vào code.
+- Thực đơn mẫu đủ 5 nhóm trong PRD, khoảng 15 món, 5 topping. Bộ món dùng trong kế hoạch test (CF01, TR01, BN01) giữ nguyên giá.

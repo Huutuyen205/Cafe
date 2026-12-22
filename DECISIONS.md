@@ -13,3 +13,8 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-007 | 2026-12-22 | Hoàn tiền đơn đã thu | Làm / chưa làm | Chưa làm ở V1 | PRD không nêu | Claude (Assumption) |
 | DEC-008 | 2026-12-22 | Giải trình lệch két | Trước khi đóng / sau khi đóng | Đóng trước, giải trình sau, chưa giải trình thì chưa mở ca mới | Giữ đúng tính "mù": không sửa được số đếm sau khi biết sổ sách | Claude (Assumption) |
 | DEC-009 | 2026-12-22 | Khoản thu của bàn bàn giao | Ca tạo đơn / ca thu tiền | Ca thu tiền | Tiền nằm trong két của ca thu | Claude (Assumption) |
+| DEC-010 | 2026-12-22 | `embedded-postgres` chỉ có bản gắn nhãn beta | Dùng / tìm cách khác | Dùng `17.12.0-beta.19`, ghim phiên bản, chỉ để test | Máy chủ bên trong là PostgreSQL 17.12 chính thức | Claude (Assumption) |
+| DEC-011 | 2026-12-22 | Tách / gộp đơn đang giảm giá | Chia giảm giá / gỡ và duyệt lại | Gỡ, duyệt lại; bảo toàn tạm tính | Không chuyển được phần duyệt sang đơn khác | Claude (Assumption) |
+| DEC-012 | 2026-12-22 | Mức "mù" khi chốt ca | Ẩn số sổ sách / chặn cả xem đơn đã thu | Chỉ ẩn số sổ sách và chênh lệch | Thu ngân cần xem đơn để in lại. Thu ngân cố ý vẫn có thể tự cộng | Claude (Assumption) |
+| DEC-013 | 2026-12-22 | Chu kỳ polling KDS | 2 giây / 1,5 giây | 1,5 giây | 2 giây cộng độ trễ mạng sẽ vượt mục tiêu ≤ 2 giây | Claude (Assumption) |
+| DEC-014 | 2026-12-22 | Vai database riêng cho ứng dụng | Có / không | Không ở V1 | Đơn giản, khớp cách Supabase đang cấu hình | Claude (Assumption) |

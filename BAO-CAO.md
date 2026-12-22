@@ -23,3 +23,16 @@
 **Rủi ro:** cả 8 test hiện có đều là test hàm thuần, chưa có test nào chạm database. `npm audit` báo 4 lỗ hổng mức cao, chưa phân tích.
 
 **Cần Hoàng:** xem `VIEC-CAN-HOANG.md`.
+
+## G1: Yêu cầu (2026-12-22)
+
+- **Đã xong:** 4 actor, ma trận quyền, 22 quy tắc, 37 yêu cầu có tiêu chí nghiệm thu, RTM. Codex đã review độc lập.
+- **Kết quả review:** 21 điểm. Tôi đối chiếu code và tài liệu, đưa vào `HOP-DONG-API.md` mục 6 hoặc `BUGS.md`.
+- **Rủi ro:** 4 Open Question đang dùng giả định (OQ-3 đến OQ-6).
+
+## G2: Thiết kế (2026-12-22)
+
+- **Đã xong:** hợp đồng API, thiết kế dữ liệu, đặc tả 10 màn hình, 50 test case.
+- **Họp thiết kế:** Codex đề xuất vai database riêng và trigger cộng tổng tiền; tôi không nhận để V1 đơn giản (DEC-014, mục 6.4). Antigravity nêu 12 chỗ thiếu trong API, nhận cả 12.
+- **Kết quả test:** 0 đạt / 0 lỗi / 50 chưa chạy.
+- **Rủi ro:** chưa kiểm trên Supabase thật.
