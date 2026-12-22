@@ -7,6 +7,7 @@ import { ROLE_LABELS, type UserPublicDto } from '@/modules/auth/schemas';
 
 const ADMIN_TABS = [
   { href: '/admin/menu', label: 'Thực đơn' },
+  { href: '/admin/tables', label: 'Khu vực & Bàn' },
   { href: '/admin/staff', label: 'Nhân sự & PIN' },
 ] as const;
 
@@ -69,6 +70,13 @@ export function AdminShell({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/tables"
+            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
+            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
+          >
+            Sơ đồ bàn
+          </Link>
           <Link
             href="/pos"
             className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold"
