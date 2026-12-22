@@ -122,7 +122,7 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 | API | Bổ sung |
 |---|---|
 | Mọi API | JSON hỏng: 400 `VALIDATION_ERROR`. Vi phạm unique không được thành 500 |
-| `/auth/login` | 429 `LOGIN_LOCKED`, `details: { remainingSeconds, lockedUntil }` |
+| `/auth/login` | 429 `LOGIN_LOCKED`, `details: { remainingSeconds, lockedUntil }`; 503 `LOGIN_BUSY` khi quá nhiều lượt đăng nhập cùng lúc |
 | `GET /users` | MANAGER chỉ thấy CASHIER và BARISTA |
 | API-11, 12, 15, 16 | 409 `NAME_TAKEN` khi trùng tên (tên món được trùng, mã món thì không) |
 | API-13 | 409 `ITEM_ARCHIVED` |

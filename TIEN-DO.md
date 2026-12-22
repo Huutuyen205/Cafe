@@ -104,3 +104,9 @@ Antigravity thử lại BUG-069 đến 073 đạt cả năm, phiếu docs/ban-gi
 Đủ ba vai, kết quả ở UAT.md và docs/uat/V3-*.md. Tiền khớp, không có lỗi Nghiêm trọng hay Cao. Claude sửa BUG-074 đến 078, `node .local-db/check-nhanh.mjs` mã 0, đơn vị 130/130, tích hợp 105/105, build 40/40. Đo tải bằng `npx vitest run --config .local-db/do-tai/config.ts`, số liệu ở UAT.md. Chưa commit, chờ Antigravity thử lại theo .local-db/T-050-kiem-v3.md.
 
 Antigravity thử lại hai lần, BUG-074 đến 078 đều đạt và đã đóng, phiếu docs/ban-giao/T-050-kiem-vong-3.md. Claude chạy lại `node .local-db/check-nhanh.mjs` sau bản sửa cuối: mã 0, đơn vị 130/130, tích hợp 105/105, build 40/40. T-050 xong. Còn chờ Hoàng tự chạy luồng chính để chốt G4. Tiếp theo là T-060.
+
+## T-060 ngày 23/12/2026
+
+Claude viết docs/phat-hanh/BAO-MAT.md, tìm ra và sửa BUG-079, thêm tiêu đề bảo vệ trình duyệt. `node .local-db/check-nhanh.mjs`: mã 0, đơn vị 130/130, tích hợp 106/106, build 40/40. Chưa commit, chờ Codex review theo .local-db/T-060-codex.md và Antigravity kiểm trình duyệt. Antigravity đồng thời viết T-062. Hai AI này không sửa mã.
+
+Codex chạy lại 15/15 bài, đề nghị đóng BUG-079, chỉ ra báo cáo mô tả sai điều kiện dùng PIN, Claude đã sửa. Antigravity kiểm trình duyệt đạt. T-060 xong. Claude viết sao lưu, khôi phục, dọn dữ liệu và docs/phat-hanh/TRIEN-KHAI.md cho T-061, chờ Codex review theo .local-db/T-061-codex.md. Còn phải chạy lại đủ bộ kiểm tra và chạy thử bản build khi Antigravity tắt ứng dụng thử.

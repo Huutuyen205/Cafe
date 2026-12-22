@@ -46,6 +46,8 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-040 | 2026-12-23 | Nguồn danh sách đơn và món hủy | Bảng đơn / nhật ký hủy | Đọc từ nhật ký, giữ tên bàn và giá trị trước giảm giá lúc hủy. Hủy món cuối của đơn tính là hủy cả đơn | Đơn hủy có tạm tính về 0, đơn có thể đã đổi bàn hoặc gộp (DEC-036) | Claude (Assumption) |
 | DEC-041 | 2026-12-23 | Tên món và tổng tiền trong báo cáo | Tên lúc bán / tên hiện tại | Gộp theo mã món, hiện tên hiện tại. Tổng báo cáo được vượt 2.147.483.647 đ, giới hạn đó chỉ áp dụng cho từng đơn và ca | Món đổi tên không bị tách dòng, xem cả năm không lỗi | Claude (Assumption) |
 | DEC-042 | 2026-12-23 | Phạm vi nhật ký của BUG-017 | Mọi thay đổi thực đơn / chỉ giá | Ghi giá cũ và mới của món, cỡ, topping, cùng phần nhân sự đã đổi. Không ghi báo hết món | Đủ để truy trách nhiệm về tiền và quyền, nhật ký không bị loãng | Claude (Assumption) |
+| DEC-043 | 2026-12-23 | Hoàng chưa tự chạy luồng chính nên G4 chưa chốt | Dừng chờ / chuẩn bị trước Giai đoạn 5 | Chỉ chuẩn bị tài liệu và phần làm được trên máy của T-060 đến T-062, vì Hoàng dặn làm tiếp hết TASKS.md và không hỏi. Không push, không deploy, dừng ở G5 | Không mất thời gian chờ, chưa có gì phát hành ra ngoài | Claude (Assumption) |
+| DEC-044 | 2026-12-23 | Chống dồn đăng nhập | Chặn theo địa chỉ mạng / giới hạn lượt chạy cùng lúc | 3 lượt chạy, 20 lượt chờ mỗi tiến trình, quá thì 503 LOGIN_BUSY. Chặn theo địa chỉ mạng để lúc triển khai | Không cần tin vào tiêu đề địa chỉ mạng khi chưa biết nơi chạy | Claude (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

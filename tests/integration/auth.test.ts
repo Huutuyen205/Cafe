@@ -236,3 +236,15 @@ it('spends the same hashing work on unknown and known usernames (BUG-018)', asyn
     expect(scryptRuns.mock.calls).toEqual([['sai-mat-khau', 64]]);
   }
 });
+
+it('caps simultaneous logins so strangers cannot use up the database connections', async () => {
+  const run = (count: number) => Promise.all(Array.from({ length: count }, async (_, i) => {
+    const response = await login(req({ username: `nguoi-la-${i}`, password: 'sai-mat-khau' }));
+    return [response.status, (await response.json()).error.code] as const;
+  }));
+  const results = await run(40);
+  expect(results.filter(([status, code]) => status === 401 && code === 'AUTH_INVALID_CREDENTIALS')).toHaveLength(23);
+  expect(results.filter(([status, code]) => status === 503 && code === 'LOGIN_BUSY')).toHaveLength(17);
+  // Every slot is given back, including after rejected attempts.
+  expect((await run(23)).map(([status]) => status)).toEqual(Array(23).fill(401));
+});

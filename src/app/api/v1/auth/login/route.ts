@@ -5,6 +5,7 @@ import { LoginSchema } from '@/modules/auth/schemas';
 import { verifySecret } from '@/server/crypto';
 import { getDb } from '@/server/db';
 import { AppError, toErrorResponse } from '@/server/errors';
+import { throughLoginGate } from '@/server/login-gate';
 import {
   attachSessionCookie,
   createDbSession,
@@ -21,7 +22,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const db = getDb();
     const username = input.username.toLowerCase();
-    const result = await db.$transaction(async tx => {
+    const result = await throughLoginGate(() => db.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(1003,hashtext(${username}))`;
       const previous = await tx.loginAttemptLockout.findUnique({ where: { username } });
       const now = Date.now();
@@ -39,7 +40,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (user.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa.');
       if (previous) await tx.loginAttemptLockout.update({ where: { username }, data: { failedCount: 0, lockedUntil: null } });
       return { user, ...await createDbSession(user.id, tx) };
-    });
+    }));
     if (!('user' in result)) {
       checkLock(result.lockedUntil, Date.now(), 'LOGIN');
       throw new AppError(401, 'AUTH_INVALID_CREDENTIALS', 'Tên đăng nhập hoặc mật khẩu không đúng.');

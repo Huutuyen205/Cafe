@@ -80,3 +80,4 @@
 | BUG-076 | NFR-05 | O M C | UAT 3: đọc chữ ở báo cáo món và hộp chốt ca | Không có mã nội bộ, chữ đúng nghĩa | Còn mã E04-REQ-06 và chữ chụp ảnh | Thấp | Antigravity, Claude | Claude | Antigravity | 1 | Đóng |
 | BUG-077 | NFR-05 | O M | UAT 3: mở chi tiết ca | Hiện thông tin dễ hiểu | Tái hiện 2/2: hiện mã nội bộ của ca | Thấp | Antigravity | Claude | Antigravity | 1 | Đóng |
 | BUG-078 | NFR-05 | O M | UAT 3: mở trang nhân sự trên điện thoại | Nút tối thiểu 44px, không tràn | Tái hiện 2/2: nút 38px, bảng 6 cột khó đọc | Thấp | Antigravity | Claude | Antigravity | 2 | Đóng |
+| BUG-079 | NFR-03 | Tất cả | T-060: 600 lượt đăng nhập sai cùng lúc khi đang bán | Người lạ không làm chậm được quầy bán | Đơn chậm nhất 2,26 giây, 451 lượt đăng nhập lỗi 500 | Trung bình | Claude | Claude | Codex | 1 | Đóng |
