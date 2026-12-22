@@ -1,3 +1,4 @@
+import { lockStaff } from '@/server/staff';
 import { NextResponse } from 'next/server';
 import { SetPinSchema } from '@/modules/auth/schemas';
 import { writeAuditLog } from '@/server/audit';
@@ -17,21 +18,22 @@ export async function PUT(
     const input = SetPinSchema.parse(rawBody);
 
     const db = getDb();
-    const target = await db.user.findUnique({ where: { id } });
-    if (!target) {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy nhân sự.');
-    }
-
-    if (target.role !== 'OWNER' && target.role !== 'MANAGER') {
-      throw new AppError(
-        400,
-        'PIN_NOT_SUPPORTED',
-        'Chỉ tài khoản Chủ quán và Quản lý mới được cài đặt mã PIN duyệt.',
-      );
-    }
-
-    const pinHash = await hashSecret(input.approvalPin);
     const updated = await db.$transaction(async (tx) => {
+      await lockStaff(tx, auth);
+      const target = await tx.user.findUnique({ where: { id } });
+      if (!target) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy nhân sự.');
+      }
+
+      if (target.role !== 'OWNER' && target.role !== 'MANAGER') {
+        throw new AppError(
+          400,
+          'PIN_NOT_SUPPORTED',
+          'Chỉ tài khoản Chủ quán và Quản lý mới được cài đặt mã PIN duyệt.',
+        );
+      }
+
+      const pinHash = await hashSecret(input.approvalPin);
       const user = await tx.user.update({
         where: { id: target.id },
         data: { approvalPinHash: pinHash },

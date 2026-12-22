@@ -1,32 +1,33 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
 import { PrismaClient } from '@/generated/prisma/client';
 import { getEnv } from './env';
 
-const globalForPrisma = globalThis as unknown as {
+const clients = globalThis as typeof globalThis & {
   cafePrisma?: PrismaClient;
-  cafePool?: Pool;
+  cafeApproval?: PrismaClient;
 };
 
-function createPrismaClient(): PrismaClient {
-  const env = getEnv();
-  const pool =
-    globalForPrisma.cafePool ??
-    new Pool({
-      connectionString: env.DATABASE_URL,
-      max: 10,
-      idleTimeoutMillis: 20_000,
-    });
-  if (!globalForPrisma.cafePool) {
-    globalForPrisma.cafePool = pool;
-  }
-  const adapter = new PrismaPg(pool);
+function connect(max: number) {
+  const adapter = new PrismaPg({
+    connectionString: getEnv().DATABASE_URL,
+    max,
+    idleTimeoutMillis: 20_000,
+  });
   return new PrismaClient({ adapter });
 }
 
 export function getDb(): PrismaClient {
-  if (!globalForPrisma.cafePrisma) {
-    globalForPrisma.cafePrisma = createPrismaClient();
-  }
-  return globalForPrisma.cafePrisma;
+  return clients.cafePrisma ??= connect(10);
+}
+
+// PIN failures commit independently. Keep connections available even when
+// all business transactions are waiting for approval or a duplicate key.
+export function getApprovalDb(): PrismaClient {
+  return clients.cafeApproval ??= connect(5);
+}
+
+export async function disconnectClients() {
+  await Promise.all([clients.cafePrisma?.$disconnect(), clients.cafeApproval?.$disconnect()]);
+  delete clients.cafePrisma;
+  delete clients.cafeApproval;
 }

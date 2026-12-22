@@ -1,3 +1,5 @@
+import { checkLock } from '@/server/approval';
+import { computeNextPinFailureState } from '@/modules/auth/policy';
 import { NextResponse } from 'next/server';
 import { LoginSchema } from '@/modules/auth/schemas';
 import { verifySecret } from '@/server/crypto';
@@ -15,36 +17,30 @@ export async function POST(request: Request): Promise<NextResponse> {
     const input = LoginSchema.parse(rawBody);
 
     const db = getDb();
-    const user = await db.user.findUnique({
-      where: { username: input.username.toLowerCase() },
+    const username = input.username.toLowerCase();
+    const result = await db.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1003,hashtext(${username}))`;
+      const previous = await tx.loginAttemptLockout.findUnique({ where: { username } });
+      const now = Date.now();
+      checkLock(previous?.lockedUntil, now, 'LOGIN');
+      await tx.$queryRaw`SELECT id FROM users WHERE username=${username} FOR SHARE`;
+      const user = await tx.user.findUnique({ where: { username } });
+      if (!user || !(await verifySecret(input.password, user.passwordHash))) {
+        const { failedCount, lockedUntil } = computeNextPinFailureState(previous, now);
+        await tx.loginAttemptLockout.upsert({
+          where: { username }, create: { username, failedCount, lockedUntil }, update: { failedCount, lockedUntil },
+        });
+        return { lockedUntil };
+      }
+      if (user.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa.');
+      if (previous) await tx.loginAttemptLockout.update({ where: { username }, data: { failedCount: 0, lockedUntil: null } });
+      return { user, ...await createDbSession(user.id, tx) };
     });
-
-    if (!user) {
-      throw new AppError(
-        401,
-        'AUTH_INVALID_CREDENTIALS',
-        'Tên đăng nhập hoặc mật khẩu không đúng.',
-      );
+    if (!('user' in result)) {
+      checkLock(result.lockedUntil, Date.now(), 'LOGIN');
+      throw new AppError(401, 'AUTH_INVALID_CREDENTIALS', 'Tên đăng nhập hoặc mật khẩu không đúng.');
     }
-
-    const passwordMatches = await verifySecret(input.password, user.passwordHash);
-    if (!passwordMatches) {
-      throw new AppError(
-        401,
-        'AUTH_INVALID_CREDENTIALS',
-        'Tên đăng nhập hoặc mật khẩu không đúng.',
-      );
-    }
-
-    if (user.status !== 'ACTIVE') {
-      throw new AppError(
-        403,
-        'ACCOUNT_LOCKED',
-        'Tài khoản đã bị khóa. Liên hệ Quản lý hoặc Chủ quán.',
-      );
-    }
-
-    const { rawToken, expiresAt } = await createDbSession(user.id);
+    const { user, rawToken, expiresAt } = result;
     const response = NextResponse.json(
       {
         user: mapUserPublicDto(user),

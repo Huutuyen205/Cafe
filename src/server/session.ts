@@ -14,7 +14,6 @@ export interface AuthenticatedContext {
   sessionId: string;
   user: UserPublicDto;
   expiresAt: Date;
-  shouldRefreshCookie: boolean;
 }
 
 export function mapUserPublicDto(user: {
@@ -66,9 +65,9 @@ export function clearSessionCookie(response: NextResponse): void {
 
 export async function createDbSession(
   userId: string,
+  db: Pick<ReturnType<typeof getDb>, "session"> = getDb(),
 ): Promise<{ rawToken: string; expiresAt: Date }> {
   const env = getEnv();
-  const db = getDb();
   const rawToken = generateSessionToken();
   const tokenHash = hmacSessionToken(rawToken, env.SESSION_SECRET);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
@@ -138,12 +137,15 @@ export async function requireSession(
       where: { id: session.id },
       data: { expiresAt: effectiveExpiresAt },
     });
+    cookieStore.set(SESSION_COOKIE_NAME, rawToken, {
+      httpOnly: true, sameSite: 'lax', path: '/',
+      secure: env.NODE_ENV === 'production', maxAge: SESSION_TTL_SECONDS,
+    });
   }
 
   return {
     sessionId: session.id,
     user: mapUserPublicDto(session.user),
     expiresAt: effectiveExpiresAt,
-    shouldRefreshCookie,
   };
 }

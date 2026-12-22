@@ -9,7 +9,7 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-003 | Tất cả | Hợp đồng API (G2) | Claude | Codex | | T-002 | Xong |
 | T-004 | Tất cả | Đặc tả màn hình, quy ước giao diện (G2) | Antigravity | Claude | | T-002 | Xong |
 | T-005 | Tất cả | Thiết kế dữ liệu, kế hoạch test (G2) | Codex | Claude | | T-003 | Xong |
-| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Claude | Antigravity | T-005 | Đang làm |
+| T-010 | E01-REQ-01..07 | DB thử nghiệm, toàn bộ schema, seed, khung test; đóng E01 S1 | Codex | Antigravity | Antigravity | T-005 | Xong phần kỹ thuật · Chờ Claude review phần phân quyền và bảo mật |
 | T-011 | E01-REQ-08..10 | Thực đơn: API | Codex | Claude | Antigravity | T-010 | Chờ |
 | T-012 | E01-REQ-08..10 | Thực đơn: màn hình | Antigravity | Codex | Codex | T-011 | Chờ |
 | T-013 | E01-REQ-11..12 | Khu vực, bàn: API | Codex | Claude | Antigravity | T-010 | Chờ |

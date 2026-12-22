@@ -34,6 +34,18 @@ model User {
   actorAuditLogs    AuditLog[] @relation("AuditActor")
   approverAuditLogs AuditLog[] @relation("AuditApprover")
 
+  shiftOpenedByRows              Shift[]                @relation("ShiftOpenedBy")
+  shiftClosedByRows              Shift[]                @relation("ShiftClosedBy")
+  orderCreatedByRows             Order[]                @relation("OrderCreatedBy")
+  orderPaidByRows                Order[]                @relation("OrderPaidBy")
+  orderDiscountApprovedByRows    Order[]                @relation("OrderDiscountApprovedBy")
+  orderVoidedByRows              Order[]                @relation("OrderVoidedBy")
+  orderVoidApprovedByRows        Order[]                @relation("OrderVoidApprovedBy")
+  orderItemVoidedByRows          OrderItem[]            @relation("OrderItemVoidedBy")
+  orderItemVoidApprovedByRows    OrderItem[]            @relation("OrderItemVoidApprovedBy")
+  idempotencyKeyUserIdRows       IdempotencyKey[]       @relation("IdempotencyKeyUserId")
+  orderCodeReservationUserIdRows OrderCodeReservation[] @relation("OrderCodeReservationUserId")
+
   @@index([role, status])
   @@map("users")
 }
@@ -79,5 +91,385 @@ model AuditLog {
 
   @@index([action, createdAt])
   @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@index([createdAt, id])
   @@map("audit_logs")
+}
+
+enum CategoryStatus {
+  ACTIVE
+  HIDDEN
+}
+
+enum MenuItemStatus {
+  AVAILABLE
+  OUT_OF_STOCK
+  ARCHIVED
+}
+
+enum SizeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ModifierStatus {
+  AVAILABLE
+  OUT_OF_STOCK
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum ServiceType {
+  DINE_IN
+  TAKEAWAY
+}
+
+enum PaymentMode {
+  PAY_FIRST
+  PAY_LATER
+}
+
+enum OrderStatus {
+  SUBMITTED
+  PAID
+  VOIDED
+  MERGED
+}
+
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
+enum ItemStatus {
+  QUEUED
+  IN_PROGRESS
+  DONE
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  VIETQR
+  CARD
+}
+
+model LoginAttemptLockout {
+  id          String    @id @default(cuid())
+  username    String    @unique
+  failedCount Int       @default(0) @map("failed_count")
+  lockedUntil DateTime? @map("locked_until")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([lockedUntil])
+  @@map("login_attempt_lockouts")
+}
+
+model Area {
+  id              String   @id @default(cuid())
+  name            String
+  sortOrder       Int      @default(0) @map("sort_order")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  tableAreaIdRows Table[]  @relation("TableAreaId")
+
+  @@index([active, sortOrder, id])
+  @@map("areas")
+}
+
+model Table {
+  id                               String                  @id @default(cuid())
+  area                             Area                    @relation("TableAreaId", fields: [areaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  areaId                           String                  @map("area_id")
+  name                             String
+  sortOrder                        Int                     @default(0) @map("sort_order")
+  active                           Boolean                 @default(true)
+  createdAt                        DateTime                @default(now()) @map("created_at")
+  updatedAt                        DateTime                @updatedAt @map("updated_at")
+  orderTableIdRows                 Order[]                 @relation("OrderTableId")
+  shiftHandoverSnapshotTableIdRows ShiftHandoverSnapshot[] @relation("ShiftHandoverSnapshotTableId")
+
+  @@index([areaId, active, sortOrder, id])
+  @@map("tables")
+}
+
+model Category {
+  id                     String         @id @default(cuid())
+  name                   String
+  sortOrder              Int            @default(0) @map("sort_order")
+  status                 CategoryStatus @default(ACTIVE)
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
+  menuItemCategoryIdRows MenuItem[]     @relation("MenuItemCategoryId")
+
+  @@index([status, sortOrder, id])
+  @@map("categories")
+}
+
+model MenuItem {
+  id                       String         @id @default(cuid())
+  category                 Category       @relation("MenuItemCategoryId", fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  categoryId               String         @map("category_id")
+  code                     String         @unique
+  name                     String
+  basePrice                Int            @map("base_price")
+  status                   MenuItemStatus @default(AVAILABLE)
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+  sizeOptionMenuItemIdRows SizeOption[]   @relation("SizeOptionMenuItemId")
+  orderItemMenuItemIdRows  OrderItem[]    @relation("OrderItemMenuItemId")
+
+  @@index([categoryId, status, name])
+  @@map("menu_items")
+}
+
+model SizeOption {
+  id                        String      @id @default(cuid())
+  menuItem                  MenuItem    @relation("SizeOptionMenuItemId", fields: [menuItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  menuItemId                String      @map("menu_item_id")
+  name                      String
+  extraPrice                Int         @map("extra_price")
+  status                    SizeStatus  @default(ACTIVE)
+  createdAt                 DateTime    @default(now()) @map("created_at")
+  updatedAt                 DateTime    @updatedAt @map("updated_at")
+  orderItemSizeOptionIdRows OrderItem[] @relation("OrderItemSizeOptionId")
+
+  @@unique([menuItemId, id])
+  @@index([menuItemId, status])
+  @@map("size_options")
+}
+
+model Modifier {
+  id                              String              @id @default(cuid())
+  name                            String
+  price                           Int
+  status                          ModifierStatus      @default(AVAILABLE)
+  createdAt                       DateTime            @default(now()) @map("created_at")
+  updatedAt                       DateTime            @updatedAt @map("updated_at")
+  orderItemModifierModifierIdRows OrderItemModifier[] @relation("OrderItemModifierModifierId")
+
+  @@index([status, name])
+  @@map("modifiers")
+}
+
+model Shift {
+  id                               String                  @id @default(cuid())
+  status                           ShiftStatus             @default(OPEN)
+  openedByUser                     User                    @relation("ShiftOpenedBy", fields: [openedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openedBy                         String                  @map("opened_by")
+  openedAt                         DateTime                @default(now()) @map("opened_at")
+  openingCash                      Int                     @map("opening_cash")
+  closedByUser                     User?                   @relation("ShiftClosedBy", fields: [closedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  closedBy                         String?                 @map("closed_by")
+  closedAt                         DateTime?               @map("closed_at")
+  countedCash                      Int?                    @map("counted_cash")
+  expectedCash                     Int?                    @map("expected_cash")
+  variance                         Int?
+  explanation                      String?
+  createdAt                        DateTime                @default(now()) @map("created_at")
+  updatedAt                        DateTime                @updatedAt @map("updated_at")
+  orderShiftIdRows                 Order[]                 @relation("OrderShiftId")
+  orderPaidShiftIdRows             Order[]                 @relation("OrderPaidShiftId")
+  paymentShiftIdRows               Payment[]               @relation("PaymentShiftId")
+  shiftHandoverSnapshotShiftIdRows ShiftHandoverSnapshot[] @relation("ShiftHandoverSnapshotShiftId")
+
+  @@index([openedAt, id])
+  @@index([closedAt, id])
+  @@index([openedBy])
+  @@index([closedBy])
+  @@map("shifts")
+}
+
+model Order {
+  id                               String                  @id @default(cuid())
+  code                             String                  @unique
+  shift                            Shift                   @relation("OrderShiftId", fields: [shiftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  shiftId                          String                  @map("shift_id")
+  table                            Table?                  @relation("OrderTableId", fields: [tableId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tableId                          String?                 @map("table_id")
+  tableName                        String?                 @map("table_name")
+  serviceType                      ServiceType             @map("service_type")
+  paymentMode                      PaymentMode             @map("payment_mode")
+  status                           OrderStatus             @default(SUBMITTED)
+  createdByUser                    User                    @relation("OrderCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                        String                  @map("created_by")
+  createdByName                    String                  @map("created_by_name")
+  draftStartedAt                   DateTime                @map("draft_started_at")
+  submittedAt                      DateTime                @default(now()) @map("submitted_at")
+  paidAt                           DateTime?               @map("paid_at")
+  paidByUser                       User?                   @relation("OrderPaidBy", fields: [paidBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paidBy                           String?                 @map("paid_by")
+  paidByName                       String?                 @map("paid_by_name")
+  paidShift                        Shift?                  @relation("OrderPaidShiftId", fields: [paidShiftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paidShiftId                      String?                 @map("paid_shift_id")
+  subtotal                         Int
+  discountType                     DiscountType?           @map("discount_type")
+  discountValue                    Int?                    @map("discount_value")
+  discountAmount                   Int                     @default(0) @map("discount_amount")
+  discountReason                   String?                 @map("discount_reason")
+  discountApprovedByUser           User?                   @relation("OrderDiscountApprovedBy", fields: [discountApprovedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  discountApprovedBy               String?                 @map("discount_approved_by")
+  total                            Int
+  version                          Int                     @default(1)
+  voidedAt                         DateTime?               @map("voided_at")
+  voidedByUser                     User?                   @relation("OrderVoidedBy", fields: [voidedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  voidedBy                         String?                 @map("voided_by")
+  voidApprovedByUser               User?                   @relation("OrderVoidApprovedBy", fields: [voidApprovedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  voidApprovedBy                   String?                 @map("void_approved_by")
+  voidReason                       String?                 @map("void_reason")
+  mergedIntoOrder                  Order?                  @relation("OrderMergedIntoOrderId", fields: [mergedIntoOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderMergedIntoOrderIdRows       Order[]                 @relation("OrderMergedIntoOrderId")
+  mergedIntoOrderId                String?                 @map("merged_into_order_id")
+  createdAt                        DateTime                @default(now()) @map("created_at")
+  updatedAt                        DateTime                @updatedAt @map("updated_at")
+  orderItemOrderIdRows             OrderItem[]             @relation("OrderItemOrderId")
+  paymentOrderIdRows               Payment[]               @relation("PaymentOrderId")
+  shiftHandoverSnapshotOrderIdRows ShiftHandoverSnapshot[] @relation("ShiftHandoverSnapshotOrderId")
+  orderCodeReservationOrderIdRows  OrderCodeReservation[]  @relation("OrderCodeReservationOrderId")
+
+  @@index([status, submittedAt, id])
+  @@index([paidShiftId, paidAt])
+  @@index([shiftId])
+  @@index([tableId])
+  @@index([createdBy])
+  @@index([paidBy])
+  @@index([discountApprovedBy])
+  @@index([voidedBy])
+  @@index([voidApprovedBy])
+  @@index([mergedIntoOrderId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                               String              @id @default(cuid())
+  order                            Order               @relation("OrderItemOrderId", fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId                          String              @map("order_id")
+  batchNo                          Int                 @map("batch_no")
+  menuItem                         MenuItem            @relation("OrderItemMenuItemId", fields: [menuItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  menuItemId                       String              @map("menu_item_id")
+  name                             String
+  basePrice                        Int                 @map("base_price")
+  sizeOption                       SizeOption?         @relation("OrderItemSizeOptionId", fields: [menuItemId, sizeOptionId], references: [menuItemId, id], onDelete: Restrict, onUpdate: Restrict)
+  sizeOptionId                     String?             @map("size_option_id")
+  sizeName                         String?             @map("size_name")
+  extraPrice                       Int                 @default(0) @map("extra_price")
+  unitPrice                        Int                 @map("unit_price")
+  quantity                         Int
+  note                             String?
+  lineTotal                        Int                 @map("line_total")
+  status                           ItemStatus          @default(QUEUED)
+  sentAt                           DateTime            @default(now()) @map("sent_at")
+  kdsAckAt                         DateTime?           @map("kds_ack_at")
+  startedAt                        DateTime?           @map("started_at")
+  doneAt                           DateTime?           @map("done_at")
+  voidedAt                         DateTime?           @map("voided_at")
+  voidedByUser                     User?               @relation("OrderItemVoidedBy", fields: [voidedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  voidedBy                         String?             @map("voided_by")
+  voidApprovedByUser               User?               @relation("OrderItemVoidApprovedBy", fields: [voidApprovedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  voidApprovedBy                   String?             @map("void_approved_by")
+  voidReason                       String?             @map("void_reason")
+  originItem                       OrderItem?          @relation("OrderItemOriginItemId", fields: [originItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderItemOriginItemIdRows        OrderItem[]         @relation("OrderItemOriginItemId")
+  originItemId                     String?             @map("origin_item_id")
+  createdAt                        DateTime            @default(now()) @map("created_at")
+  updatedAt                        DateTime            @updatedAt @map("updated_at")
+  orderItemModifierOrderItemIdRows OrderItemModifier[] @relation("OrderItemModifierOrderItemId")
+
+  @@index([orderId, batchNo, id])
+  @@index([menuItemId])
+  @@index([sizeOptionId])
+  @@index([voidedBy])
+  @@index([voidApprovedBy])
+  @@index([originItemId])
+  @@map("order_items")
+}
+
+model OrderItemModifier {
+  id          String    @id @default(cuid())
+  orderItem   OrderItem @relation("OrderItemModifierOrderItemId", fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderItemId String    @map("order_item_id")
+  modifier    Modifier  @relation("OrderItemModifierModifierId", fields: [modifierId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  modifierId  String    @map("modifier_id")
+  name        String
+  price       Int
+
+  @@unique([orderItemId, modifierId])
+  @@index([modifierId])
+  @@map("order_item_modifiers")
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  order          Order         @relation("PaymentOrderId", fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId        String        @map("order_id")
+  shift          Shift         @relation("PaymentShiftId", fields: [shiftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  shiftId        String        @map("shift_id")
+  method         PaymentMethod
+  amount         Int
+  receivedAmount Int?          @map("received_amount")
+  changeAmount   Int           @default(0) @map("change_amount")
+  reference      String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@unique([orderId, method])
+  @@index([shiftId, method, createdAt])
+  @@map("payments")
+}
+
+model ShiftHandoverSnapshot {
+  id        String   @id @default(cuid())
+  shift     Shift    @relation("ShiftHandoverSnapshotShiftId", fields: [shiftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  shiftId   String   @map("shift_id")
+  order     Order    @relation("ShiftHandoverSnapshotOrderId", fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId   String   @map("order_id")
+  orderCode String   @map("order_code")
+  table     Table    @relation("ShiftHandoverSnapshotTableId", fields: [tableId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tableId   String   @map("table_id")
+  tableName String   @map("table_name")
+  total     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([shiftId, orderId])
+  @@unique([shiftId, tableId])
+  @@index([orderId])
+  @@index([tableId])
+  @@map("shift_handover_snapshots")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  key         String   @db.Uuid
+  user        User     @relation("IdempotencyKeyUserId", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId      String   @map("user_id")
+  action      String
+  requestHash String   @map("request_hash")
+  response    Json?
+  httpStatus  Int?     @map("http_status")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([key])
+  @@index([userId, action, createdAt])
+  @@map("idempotency_keys")
+}
+
+model OrderCodeReservation {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  user         User     @relation("OrderCodeReservationUserId", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId       String   @map("user_id")
+  order        Order?   @relation("OrderCodeReservationOrderId", fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  orderId      String?  @map("order_id")
+  businessDate DateTime @map("business_date") @db.Date
+  serialNo     Int      @map("serial_no")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([businessDate, serialNo])
+  @@index([userId, createdAt])
+  @@index([orderId])
+  @@map("order_code_reservations")
 }

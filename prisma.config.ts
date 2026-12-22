@@ -1,4 +1,4 @@
-import 'dotenv/config';
+
 import { defineConfig } from 'prisma/config';
 
 export default defineConfig({
@@ -7,6 +7,6 @@ export default defineConfig({
     url:
       process.env.DIRECT_DATABASE_URL ||
       process.env.DATABASE_URL ||
-      'postgresql://placeholder:placeholder@localhost:5432/cafe_pos',
+      'postgresql://localhost:5432/cafe_pos',
   },
 });

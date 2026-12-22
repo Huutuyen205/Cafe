@@ -19,7 +19,13 @@ export class AppError extends Error {
   }
 }
 
-export function toErrorResponse(err: unknown): NextResponse {
+export function toErrorResponse(err: unknown, uniqueCode = 'NAME_TAKEN'): NextResponse {
+  if (err instanceof SyntaxError) {
+    return toErrorResponse(new AppError(400, 'VALIDATION_ERROR', 'Dữ liệu JSON không hợp lệ.'));
+  }
+  if (err instanceof Error && 'code' in err && err.code === 'P2002') {
+    return toErrorResponse(new AppError(409, uniqueCode, uniqueCode === 'USERNAME_TAKEN' ? 'Tên đăng nhập đã tồn tại trong hệ thống.' : 'Tên đã được sử dụng.'));
+  }
   if (err instanceof AppError) {
     return NextResponse.json(
       {
@@ -46,10 +52,7 @@ export function toErrorResponse(err: unknown): NextResponse {
     );
   }
 
-  console.error(
-    '[API_ERROR]',
-    err instanceof Error ? err.message : 'Unexpected server error',
-  );
+  console.error('[API_ERROR] Unexpected server error');
   return NextResponse.json(
     {
       error: {

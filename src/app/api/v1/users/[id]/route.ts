@@ -1,3 +1,4 @@
+import { lockStaff } from '@/server/staff';
 import { NextResponse } from 'next/server';
 import { canManageUserRole } from '@/modules/auth/policy';
 import { UpdateUserSchema } from '@/modules/auth/schemas';
@@ -18,55 +19,55 @@ export async function PATCH(
     const input = UpdateUserSchema.parse(rawBody);
 
     const db = getDb();
-    const target = await db.user.findUnique({ where: { id } });
-    if (!target) {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản nhân sự.');
-    }
+    const updated = await db.$transaction(async (tx) => {
+      await lockStaff(tx, auth);
+      const target = await tx.user.findUnique({ where: { id } });
+      if (!target) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản nhân sự.');
+      }
 
-    if (!canManageUserRole(auth.user.role, target.role)) {
-      throw new AppError(
-        403,
-        'FORBIDDEN_ROLE_SCOPE',
-        'Bạn không có quyền chỉnh sửa tài khoản cấp này.',
-      );
-    }
-
-    const nextRole = input.role ?? target.role;
-    if (!canManageUserRole(auth.user.role, nextRole)) {
-      throw new AppError(
-        403,
-        'FORBIDDEN_ROLE_SCOPE',
-        'Bạn không thể nâng vai trò vượt quá phạm vi quyền của mình.',
-      );
-    }
-
-    const nextStatus = input.status ?? target.status;
-
-    if (
-      target.role === 'OWNER' &&
-      target.status === 'ACTIVE' &&
-      (nextStatus === 'LOCKED' || nextRole !== 'OWNER')
-    ) {
-      const activeOwners = await db.user.count({
-        where: { role: 'OWNER', status: 'ACTIVE' },
-      });
-      if (activeOwners <= 1) {
+      if (!canManageUserRole(auth.user.role, target.role)) {
         throw new AppError(
-          409,
-          'LAST_ACTIVE_OWNER',
-          'Không thể khóa hoặc hạ quyền Chủ quán đang hoạt động cuối cùng.',
+          403,
+          'FORBIDDEN_ROLE_SCOPE',
+          'Bạn không có quyền chỉnh sửa tài khoản cấp này.',
         );
       }
-    }
 
-    const shouldClearPin =
-      nextStatus === 'LOCKED' ||
-      (nextRole !== 'OWNER' && nextRole !== 'MANAGER');
-    const newPasswordHash = input.password
-      ? await hashSecret(input.password)
-      : undefined;
+      const nextRole = input.role ?? target.role;
+      if (!canManageUserRole(auth.user.role, nextRole)) {
+        throw new AppError(
+          403,
+          'FORBIDDEN_ROLE_SCOPE',
+          'Bạn không thể nâng vai trò vượt quá phạm vi quyền của mình.',
+        );
+      }
 
-    const updated = await db.$transaction(async (tx) => {
+      const nextStatus = input.status ?? target.status;
+
+      if (
+        target.role === 'OWNER' &&
+        target.status === 'ACTIVE' &&
+        (nextStatus === 'LOCKED' || nextRole !== 'OWNER')
+      ) {
+        const activeOwners = await tx.user.count({
+          where: { role: 'OWNER', status: 'ACTIVE' },
+        });
+        if (activeOwners <= 1) {
+          throw new AppError(
+            409,
+            'LAST_ACTIVE_OWNER',
+            'Không thể khóa hoặc hạ quyền Chủ quán đang hoạt động cuối cùng.',
+          );
+        }
+      }
+
+      const shouldClearPin =
+        nextStatus === 'LOCKED' ||
+        (nextRole !== 'OWNER' && nextRole !== 'MANAGER');
+      const newPasswordHash = input.password
+        ? await hashSecret(input.password)
+        : undefined;
       const user = await tx.user.update({
         where: { id: target.id },
         data: {
@@ -78,11 +79,14 @@ export async function PATCH(
         },
       });
 
-      if (nextStatus === 'LOCKED' && target.status !== 'LOCKED') {
+      const locking = nextStatus === 'LOCKED' && target.status !== 'LOCKED';
+      if (locking || newPasswordHash || nextRole !== target.role) {
         await tx.session.updateMany({
           where: { userId: target.id, revokedAt: null },
           data: { revokedAt: new Date() },
         });
+      }
+      if (locking) {
         await writeAuditLog(tx, {
           actorId: auth.user.id,
           action: 'USER_LOCKED',

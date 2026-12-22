@@ -10,3 +10,4 @@
 | 6 | Trả lời OQ-3 đến OQ-6 trong `docs/yeu-cau/YEU-CAU-V1.md` | Quyết định nghiệp vụ | Đang dùng giả định |
 | 7 | Xem 4 cảnh báo bảo mật mức cao của `npm audit` | Bản sửa npm đề xuất cần `--force` | Sẽ phân tích ở Giai đoạn 5 |
 | 8 | Tự chạy luồng chính một lần sau UAT | Quy trình yêu cầu người thật | Chốt G4 |
+| 9 | Giữ việc dùng dịch vụ trả phí, thay đổi tệp ngoài workspace, dùng DB bên ngoài và các thao tác Git reset cứng, clean hoặc ép buộc ngoài phạm vi phiên này | Hoàng đã loại trừ | Chỉ kiểm thử với PostgreSQL trong workspace, không thực hiện mục 2 trong phiên này |

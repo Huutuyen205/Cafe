@@ -24,3 +24,5 @@ playwright/.cache/
 .DS_Store
 Thumbs.db
 *.log
+
+.local-db/

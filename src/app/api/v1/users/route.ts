@@ -1,3 +1,4 @@
+import { lockStaff } from '@/server/staff';
 import { NextResponse } from 'next/server';
 import { canManageUserRole } from '@/modules/auth/policy';
 import { CreateUserSchema } from '@/modules/auth/schemas';
@@ -9,7 +10,7 @@ import { mapUserPublicDto, requireSession } from '@/server/session';
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
-    await requireSession(['OWNER', 'MANAGER']);
+    const auth = await requireSession(['OWNER', 'MANAGER']);
     const { searchParams } = new URL(request.url);
     const role = searchParams.get('role');
     const status = searchParams.get('status');
@@ -17,10 +18,11 @@ export async function GET(request: Request): Promise<NextResponse> {
     const db = getDb();
     const users = await db.user.findMany({
       where: {
+        ...(auth.user.role === 'MANAGER' ? { AND: { role: { in: ['CASHIER', 'BARISTA'] } } } : {}),
         ...(role === 'OWNER' ||
-        role === 'MANAGER' ||
-        role === 'CASHIER' ||
-        role === 'BARISTA'
+          role === 'MANAGER' ||
+          role === 'CASHIER' ||
+          role === 'BARISTA'
           ? { role }
           : {}),
         ...(status === 'ACTIVE' || status === 'LOCKED' ? { status } : {}),
@@ -33,7 +35,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       { status: 200 },
     );
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, 'USERNAME_TAKEN');
   }
 }
 
@@ -79,6 +81,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         : null;
 
     const created = await db.$transaction(async (tx) => {
+      await lockStaff(tx, auth);
       const user = await tx.user.create({
         data: {
           username: input.username,
@@ -100,6 +103,6 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     return NextResponse.json(mapUserPublicDto(created), { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, 'USERNAME_TAKEN');
   }
 }

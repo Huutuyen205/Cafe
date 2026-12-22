@@ -3,6 +3,7 @@
   "plugins": ["typescript", "react", "unicorn"],
   "ignorePatterns": [
     "**/dist/**",
+    "**/.local-db/**",
     "**/.next/**",
     "**/node_modules/**",
     "src/generated/**"
