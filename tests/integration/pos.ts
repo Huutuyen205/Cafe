@@ -30,12 +30,20 @@ import { GET as queue } from '@/app/api/v1/kds/queue/route';
 import { PATCH as progress } from '@/app/api/v1/kds/items/route';
 import { POST as ack } from '@/app/api/v1/kds/ack/route';
 import { GET as stream } from '@/app/api/v1/events/stream/route';
+import { POST as close } from '@/app/api/v1/shifts/current/close/route';
+import { POST as explain } from '@/app/api/v1/shifts/[id]/explanation/route';
+import { GET as shifts } from '@/app/api/v1/shifts/route';
+import { GET as shift } from '@/app/api/v1/shifts/[id]/route';
+import { GET as revenue } from '@/app/api/v1/reports/revenue/route';
+import { GET as top } from '@/app/api/v1/reports/top-items/route';
+import { GET as voids } from '@/app/api/v1/reports/voids/route';
+import { GET as audit } from '@/app/api/v1/audit-logs/route';
 
 const jar = new AsyncLocalStorage<string>();
 vi.mock('next/headers', () => ({ cookies: async () => ({
   get: () => jar.getStore() ? { value: jar.getStore() } : undefined,
 }) }));
-const routes = { queue, progress, ack, stream, discount, cancel, transfer, split, merge, voidItem, list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
+const routes = { close, explain, shifts, shift, revenue, top, voids, audit, queue, progress, ack, stream, discount, cancel, transfer, split, merge, voidItem, list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
 export const db = getDb();
 const tokens: Record<string, string> = {};
 export const tables: { id: string; areaId: string }[] = [];

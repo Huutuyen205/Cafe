@@ -174,3 +174,50 @@ it('TC-009/010, TC-033 stock changes notify after commit, archive blocks KDS, hi
     expect(JSON.stringify(await (await read(true)).json())).toContain(tea.id);
   } finally { off(); }
 });
+
+it('BUG-017 nhật ký ghi người đổi giá, giá cũ và giá mới, bỏ qua thay đổi khác', async () => {
+  jar.token = tokens.OWNER!;
+  const created = await (await item(body(dish('AUDIT')))).json();
+  const context = at(created.id);
+  const saved = await (await edit(body({ priceVersion: created.priceVersion, basePrice: 40000,
+    sizes: [created.sizes[0], { ...created.sizes[1], extraPrice: 9000 }] }), context)).json();
+  expect((await edit(body({ priceVersion: saved.priceVersion, basePrice: 40000 }), context)).status).toBe(200);
+  expect((await edit(body({ name: 'Tên khác' }), context)).status).toBe(200);
+  expect((await edit(body({ priceVersion: created.priceVersion, basePrice: 1 }), context)).status).toBe(409);
+  const pearl = await (await topping(body({ name: 'Audit', price: 5000 }))).json();
+  for (const data of [{ price: 7000 }, { price: 7000 }, { status: 'OUT_OF_STOCK' }])
+    expect((await editTopping(body(data), at(pearl.id))).status).toBe(200);
+  expect((await editTopping(body({ price: 1 }), at('missing'))).status).toBe(404);
+  const logs = await db.auditLog.findMany({ where: { targetId: { in: [created.id, pearl.id] } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { actor: true } });
+  const active = sizes.map(s => ({ ...s, status: 'ACTIVE' }));
+  const first = { basePrice: 35000, sizes: active };
+  expect(logs.map(l => [l.actor?.username, l.targetType, l.action, JSON.parse(l.detail)])).toEqual([
+    ['owner', 'MenuItem', 'PRICE_CREATE', { name: 'Cà phê', before: null, after: first }],
+    ['owner', 'MenuItem', 'PRICE_UPDATE', { name: 'Cà phê', before: first,
+      after: { basePrice: 40000, sizes: [active[0], { name: 'L', extraPrice: 9000, status: 'ACTIVE' }] } }],
+    ['owner', 'Modifier', 'PRICE_CREATE', { name: 'Audit', before: null, after: 5000 }],
+    ['owner', 'Modifier', 'PRICE_UPDATE', { name: 'Audit', before: 5000, after: 7000 }],
+  ]);
+});
+
+it('BUG-017 ghi cả giá cỡ ngừng bán và chuỗi giá khi hai người cùng sửa', async () => {
+  jar.token = tokens.MANAGER!;
+  const created = await (await item(body(dish('HIDDEN')))).json();
+  const [m, l] = created.sizes;
+  const off = await (await edit(body({ priceVersion: created.priceVersion, sizes: [m, { ...l, status: 'INACTIVE' }] }), at(created.id))).json();
+  expect((await edit(body({ priceVersion: off.priceVersion, sizes: [m, { ...l, status: 'INACTIVE', extraPrice: 9000 }] }),
+    at(created.id))).status).toBe(200);
+  const logs = await db.auditLog.findMany({ where: { targetId: created.id, action: 'PRICE_UPDATE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  expect(logs.map(x => JSON.parse(x.detail)).map(d => [d.before.sizes[1], d.after.sizes[1]])).toEqual([
+    [{ name: 'L', extraPrice: 8000, status: 'ACTIVE' }, { name: 'L', extraPrice: 8000, status: 'INACTIVE' }],
+    [{ name: 'L', extraPrice: 8000, status: 'INACTIVE' }, { name: 'L', extraPrice: 9000, status: 'INACTIVE' }]]);
+
+  const ice = await (await topping(body({ name: 'Đua giá', price: 1000 }))).json();
+  const both = await Promise.all([2000, 3000].map(price => editTopping(body({ price }), at(ice.id))));
+  expect(both.map(r => r.status)).toEqual([200, 200]);
+  const chain = (await db.auditLog.findMany({ where: { targetId: ice.id, action: 'PRICE_UPDATE' } })).map(x => JSON.parse(x.detail));
+  const start = chain.find(d => d.before === 1000);
+  expect(chain).toContainEqual({ name: 'Đua giá', before: start.after, after: start.after === 2000 ? 3000 : 2000 });
+  expect((await db.modifier.findUniqueOrThrow({ where: { id: ice.id } })).price).toBe(start.after === 2000 ? 3000 : 2000);
+});

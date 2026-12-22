@@ -54,7 +54,8 @@ export function voidOrder(auth: Auth, data: VoidInput, id: string, itemId?: stri
     await tx.orderItem.updateMany({ where: { orderId: id, id: itemId, status: { not: 'VOIDED' } }, data: fields });
     const subtotal = entire ? 0 : checked(BigInt(order.subtotal) - BigInt(item!.lineTotal));
     await revise(tx, actorId, order, subtotal, entire ? fields : {});
-    await writeAuditLog(tx, { actorId, approverId: approver.id,
+    // Same instant as the voided rows, so the report never files it under the day the request started waiting.
+    await writeAuditLog(tx, { actorId, approverId: approver.id, createdAt: fields.voidedAt,
       targetType: entire ? 'Order' : 'OrderItem', targetId: entire ? id : item!.id,
       action: entire ? 'ORDER_VOID' : 'ORDER_ITEM_VOID', detail: JSON.stringify({
         orderId: id, code: order.code, tableName: order.tableName, reason: data.reason,

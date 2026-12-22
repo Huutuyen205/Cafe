@@ -138,8 +138,8 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | E02-REQ-07 | BR-05, 11 | SCR-03 | API-27..29 | TC-021..024, 042 một phần | T-022 đã thử API và kiểm độc lập. T-023 đã thử màn hình. Còn đua với chốt ca ở T-040 |
 | E02-REQ-08..10 | BR-09, 12, 13 | SCR-03, SCR-04 | API-21, 30 | TC-025, 026 một phần, 027 | T-020 và T-021 đã thử API, thu tiền, VietQR và bản in trên trình duyệt. Chưa in máy 80mm thật, chưa thử hóa đơn có giảm giá |
 | E03-REQ-01..07 | BR-16 | SCR-05 | API-13, 40..43 | TC-029..036 | T-030 đã thử API, hai tiến trình và đo 400 lượt đều dưới 2 giây. T-031 đã thử màn hình ở 1024×768, 1280px và 390px. Chưa chờ đủ 10 phút thật |
-| E04-REQ-01..04 | BR-03, 13..15 | SCR-09 | API-50..54 | | Chưa làm |
-| E04-REQ-05..07 | BR-21 | SCR-10 | API-55..58 | | Chưa làm |
+| E04-REQ-01..04 | BR-03, 13..15 | SCR-09 | API-50..54 | TC-037..042 | T-040 đã thử API và kiểm độc lập trên ứng dụng thật. Màn hình ở T-041 |
+| E04-REQ-05..07 | BR-21 | SCR-10 | API-55..58 | TC-043..045 | T-040 đã thử API và kiểm độc lập trên ứng dụng thật. Màn hình ở T-041 |
 
 ## 7. Open Question
 

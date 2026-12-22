@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { lockAvailableTable } from '@/modules/floor/service';
-import { lockOpenShift } from '@/modules/shifts/service';
+import { lockOpenShift, reserveCash } from '@/modules/shifts/service';
 import { writeAuditLog } from '@/server/audit';
 import { revise } from './changes';
 import { runCommand } from '@/server/pos-command';
@@ -24,6 +24,8 @@ function settlement(auth: Auth, paidShiftId: string, paidAt: Date) {
 
 async function recordPayments(tx: Tx, auth: Auth, orderId: string, shiftId: string, total: number,
   payments: ReturnType<typeof validatePayments>) {
+  const cash = payments.find(p => p.method === 'CASH');
+  if (cash) await reserveCash(tx, shiftId, cash.amount);
   if (payments.length) await tx.payment.createMany({ data: payments.map(p => ({ ...p, orderId, shiftId })) });
   await audit(tx, auth.user.id, orderId, 'ORDER_PAY', 'Thu ' + total + ' đ trong ca ' + shiftId);
 }

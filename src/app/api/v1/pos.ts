@@ -8,7 +8,8 @@ export type Context = { params: Promise<{ id: string }> };
 type Result = { body: unknown; status: number };
 const sellers = ['OWNER', 'MANAGER', 'CASHIER'] as const;
 export const baristas = ['OWNER', 'MANAGER', 'BARISTA'] as const;
-type Roles = typeof sellers | typeof baristas;
+export const admins = ['OWNER', 'MANAGER'] as const;
+type Roles = typeof sellers | typeof baristas | typeof admins;
 
 function posError(error: unknown) {
   if (error instanceof Error && 'code' in error && error.code === 'P2025')
@@ -39,6 +40,10 @@ export async function write<T>(request: Request, schema: z.ZodType<T>,
     const result = await run(auth, input);
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) { return posError(error); }
+}
+
+export function query<T>(schema: z.ZodType<T>, request: Request) {
+  return parse(schema, Object.fromEntries(new URL(request.url).searchParams));
 }
 
 export function post<T>(schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>, roles?: Roles) {

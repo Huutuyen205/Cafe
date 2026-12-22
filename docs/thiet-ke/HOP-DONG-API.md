@@ -130,7 +130,7 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 | API-21, 24, 25, 26 | Nhóm lỗi duyệt: 403 `APPROVAL_REQUIRED`, `APPROVER_ROLE_INSUFFICIENT`, `APPROVER_LOCKED_OR_NO_PIN`; 401 `PIN_INVALID`; 429 `PIN_LOCKED` |
 | API-21 | 409 `ORDER_CODE_INVALID` |
 | API-23 đến 30 | Dùng chung khi phù hợp: 409 `SHIFT_REQUIRED`, `ORDER_NOT_OPEN`, `ORDER_VERSION_CONFLICT`, `TABLE_OCCUPIED`, `TABLE_INACTIVE`, `ITEM_UNAVAILABLE`, `ITEM_ALREADY_VOIDED` |
-| API-52, 53 | 409 `SHIFT_NOT_OPEN`, `EXPLANATION_NOT_REQUIRED`, `EXPLANATION_ALREADY_SUBMITTED` |
+| API-52, 53 | 409 `SHIFT_NOT_OPEN`, `EXPLANATION_NOT_REQUIRED`, `EXPLANATION_ALREADY_SUBMITTED` . Ca không tồn tại: 404 `NOT_FOUND` |
 
 ### 6.2 Dữ liệu trả về
 
@@ -140,11 +140,12 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 - `PATCH /kds/items`: trả `{ items: [{ id, status }] }`. Có mã món không tồn tại thì 404 và không ghi gì. `POST /kds/ack`: trả `{ acked: số món vừa ghi lần đầu }`, bỏ qua món đã nhận, đã hủy hoặc không tồn tại.
 - `GET /events/stream`: mỗi sự kiện có dạng `event: kds.changed`, `data: {}`. Trình duyệt phải `addEventListener` theo từng tên. Máy chủ kiểm phiên mỗi 12 giây, chờ kết quả tối đa 3 giây, nên đóng kết nối trong khoảng 15 giây khi phiên bị thu hồi, hết hạn, tài khoản bị khóa, đổi vai trò hoặc không kiểm được phiên. Trình duyệt tự nối lại và vẫn tải lại định kỳ.
 - `GET /shifts/current`: `pendingExplanation: { shiftId, openedAt, closedAt, openingCash, expectedCash, countedCash, variance }`.
-- `GET /shifts?from&to&page`: `{ items, total, page, pageSize }`.
-- API-55: `byDay[{ date, orderCount, total }]`, `byMethod[{ method, amount, count }]`, `byShift[{ shiftId, openedAt, closedAt, openedByName, total, orderCount }]`.
+- `ShiftDto`: `{ id, status, openedByName, openedAt, openingCash, closedByName, closedAt, expectedCash, countedCash, variance, explanation, explanationRequired }`. Ca đang mở trả `null` ở `closedByName` tới `explanation`. API-52, API-53 và `GET /shifts/:id` trả `{ shift: ShiftDto + handover[] }`.
+- `GET /shifts?from&to&page&pageSize`: `{ items: ShiftDto[], total, page, pageSize }`, lọc theo giờ mở ca, mới nhất trước. `from`, `to` không bắt buộc, cả với API-58. API-55 đến 57 bắt buộc đủ hai ngày.
+- API-55: `byDay[{ date, orderCount, total }]`, `byMethod[{ method, amount, count }]`, `byShift[{ shiftId, openedAt, closedAt, openedByName, total, orderCount }]`. Chỉ trả ngày, phương thức và ca có đơn đã thu. Ca đang mở có `closedAt: null`. Tính theo giờ thu của đơn.
 - API-56: `{ items: [{ menuItemId, name, quantity, revenue }] }`.
-- API-57: `{ items: [{ kind: ORDER|ITEM, orderCode, tableName, itemName, quantity, amount, reason, voidedByName, approvedByName, voidedAt }] }`. Hủy cả đơn là một dòng `ORDER`, không liệt kê lại từng món.
-- API-58: `{ items: [{ id, createdAt, action, targetType, targetId, detail, actorName, approverName }], total, page, pageSize }`.
+- API-57: `{ items: [{ kind: ORDER|ITEM, orderCode, tableName, itemName, quantity, amount, reason, voidedByName, approvedByName, voidedAt }] }`. Hủy cả đơn là một dòng `ORDER`, không liệt kê lại từng món. Dòng `ORDER` có `itemName` và `quantity` là `null`. `amount` là giá trị trước giảm giá.
+- API-58: `{ items: [{ id, createdAt, action, targetType, targetId, detail, actorName, approverName }], total, page, pageSize }`. `action`: `SHIFT_OPEN`, `SHIFT_CLOSE`, `SHIFT_EXPLAIN`, `ORDER_CREATE`, `ORDER_ADD_ITEMS`, `ORDER_PAY`, `ORDER_TRANSFER`, `ORDER_SPLIT`, `ORDER_MERGE`, `ORDER_VOID`, `ORDER_ITEM_VOID`, `DISCOUNT_APPLY`, `DISCOUNT_REMOVE`, `PRICE_CREATE`, `PRICE_UPDATE`, `USER_CREATED`, `USER_UPDATED`, `USER_LOCKED`, `USER_PIN_SET`, `PIN_FAILED`, `PIN_LOCKOUT`. `detail` là chữ hoặc JSON.
 - Ngày trong query là `YYYY-MM-DD` giờ Việt Nam, tính cả hai đầu. Trang mặc định 20, tối đa 100.
 
 ### 6.3 Quy tắc nghiệp vụ và đồng thời

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@/generated/prisma/client';
 import { getDb } from '@/server/db';
+import { writeAuditLog } from '@/server/audit';
 import { AppError } from '@/server/errors';
 import { publish } from '@/server/events';
 import type { AuthenticatedContext } from '@/server/session';
@@ -62,9 +63,30 @@ export async function change(auth: AuthenticatedContext, run: (tx: Tx) => Promis
 export const createCategory = (tx: Tx, data: CategoryInput) => tx.category.create({ data, select: categoryFields });
 export const updateCategory = (tx: Tx, data: Partial<CategoryInput>, id: string) =>
   tx.category.update({ where: { id }, data, select: categoryFields });
-export const createModifier = (tx: Tx, data: ModifierInput) => tx.modifier.create({ data, select: modifierFields });
-export const updateModifier = (tx: Tx, data: Partial<ModifierInput>, id: string) =>
-  tx.modifier.update({ where: { id }, data, select: modifierFields });
+export async function createModifier(tx: Tx, data: ModifierInput, actorId: string) {
+  const saved = await tx.modifier.create({ data, select: modifierFields });
+  await logPrice(tx, actorId, 'Modifier', saved, null, saved.price);
+  return saved;
+}
+export async function updateModifier(tx: Tx, data: Partial<ModifierInput>, id: string, actorId: string) {
+  if (data.price !== undefined) await tx.$queryRaw`SELECT id FROM modifiers WHERE id=${id} FOR UPDATE`;
+  const old = await tx.modifier.findUniqueOrThrow({ where: { id }, select: modifierFields });
+  const saved = await tx.modifier.update({ where: { id }, data, select: modifierFields });
+  if (data.price !== undefined) await logPrice(tx, actorId, 'Modifier', saved, old.price, saved.price);
+  return saved;
+}
+
+type Priced = Pick<ReturnType<typeof itemDto>, 'basePrice' | 'sizes'>;
+const prices = ({ basePrice, sizes }: Priced) => ({ basePrice,
+  sizes: sizes.map(({ name, extraPrice, status }) => ({ name, extraPrice, status })) });
+
+// BUG-017: keep who changed a price, with the old and new values.
+async function logPrice(tx: Tx, actorId: string, targetType: 'MenuItem' | 'Modifier',
+  { id, name }: { id: string; name: string }, before: unknown, after: unknown) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  await writeAuditLog(tx, { actorId, targetType, targetId: id, action: before === null ? 'PRICE_CREATE' : 'PRICE_UPDATE',
+    detail: JSON.stringify({ name, before, after }) });
+}
 
 function invalid(message: string): never { throw new AppError(400, 'VALIDATION_ERROR', message); }
 
@@ -110,22 +132,28 @@ async function writeItem(tx: Tx, write: () => Promise<{ id: string }>, sizes?: I
   return item;
 }
 
-export async function createItem(tx: Tx, { sizes, ...data }: ItemInput) {
+export async function createItem(tx: Tx, { sizes, ...data }: ItemInput, actorId: string) {
   await checkCategory(tx, data.categoryId);
-  return writeItem(tx, () => tx.menuItem.create({ data, select: { id: true } }), sizes);
+  const saved = await writeItem(tx, () => tx.menuItem.create({ data, select: { id: true } }), sizes);
+  await logPrice(tx, actorId, 'MenuItem', saved, null, prices(saved));
+  return saved;
 }
 
-export async function updateItem(tx: Tx, { sizes, priceVersion, ...data }: EditItemInput, id: string) {
+export async function updateItem(tx: Tx, { sizes, priceVersion, ...data }: EditItemInput, id: string, actorId: string) {
+  let before: Priced | undefined;
   if (data.categoryId) await checkCategory(tx, data.categoryId);
   if (sizes !== undefined || data.basePrice !== undefined) {
     await tx.$queryRaw`SELECT id FROM menu_items WHERE id=${id} FOR UPDATE`;
     const current = await tx.menuItem.findUniqueOrThrow({ where: { id }, select: itemFields(true) });
+    before = itemDto(current);
     if (priceVersion !== itemDto(current).priceVersion)
       throw new AppError(409, 'PRICE_VERSION_CONFLICT', 'Giá hoặc kích cỡ đã thay đổi. Vui lòng tải lại món trước khi sửa.');
   }
-  return writeItem(tx, () => tx.menuItem.update({
+  const saved = await writeItem(tx, () => tx.menuItem.update({
     where: { id }, data: { ...data, updatedAt: new Date() }, select: { id: true },
   }), sizes);
+  if (before) await logPrice(tx, actorId, 'MenuItem', saved, prices(before), prices(saved));
+  return saved;
 }
 
 export async function itemStock(tx: Tx, { available }: { available: boolean }, id: string) {

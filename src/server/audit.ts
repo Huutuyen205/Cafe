@@ -11,6 +11,8 @@ export async function writeAuditLog(
     targetType: string;
     targetId: string;
     detail: string;
+    /** Defaults to the start of the transaction. */
+    createdAt?: Date;
   },
 ): Promise<void> {
   await db.auditLog.create({
@@ -21,6 +23,7 @@ export async function writeAuditLog(
       targetType: entry.targetType,
       targetId: entry.targetId,
       detail: entry.detail,
+      createdAt: entry.createdAt,
     },
   });
 }

@@ -60,3 +60,15 @@ T-031 giao Antigravity theo .local-db/T-031-spec.md. Antigravity là AI duy nh�
 Antigravity làm màn hình pha chế và nối sự kiện vào POS, sơ đồ bàn. Claude review, tìm BUG-048 đến 051, Antigravity sửa, Claude đọc lại và đóng 048, 050, 051. Claude vá thêm một khe hẹp của BUG-049 trong kds-board.tsx (luôn nghỉ 600 ms sau khi báo thành công, kể cả khi lần tải lại bị lần khác thay thế), nên Codex phải kiểm phần này trước khi đóng.
 Claude chạy `node .local-db/check-nhanh.mjs` sau lần sửa cuối: mã 0, đơn vị 99/99, tích hợp 86/86, build 32/32. Chưa thử lại trình duyệt sau miếng vá nhỏ này. Chưa thử: chờ 10 phút thật, loa thật, trình đọc màn hình thật.
 Claude là AI duy nhất sửa mã, đang làm T-040.
+
+## T-031 xong, T-040 chờ kiểm tra độc lập ngày 23/12/2026
+
+T-031 ở commit f9a0536, bản sửa BUG-049 ở a5fcd39. Codex tìm nhánh mất phản hồi còn sót, Claude sửa, Codex kiểm lại đạt và BUG-049 đã đóng. Phần này mới kiểm bằng đọc mã và test đơn vị, Antigravity thử lại trên trình duyệt cùng T-040.
+T-040: Claude đã làm API chốt ca, giải trình, báo cáo, nhật ký và sửa BUG-017. `node .local-db/check-nhanh.mjs` mã 0, đơn vị 99/99, tích hợp 100/100. Phiếu: docs/ban-giao/T-040-ket-qua.md. Chưa commit. Codex review mã, Antigravity thử ứng dụng thật, cả hai không sửa mã. Đạt thì commit rồi giao T-041 cho Antigravity.
+
+Antigravity kiểm T-040 và BUG-049 đạt 7/7 trên ứng dụng thật. Codex tìm BUG-052 đến 055 và phần còn thiếu của BUG-017. Claude đã sửa, kiểm tra đủ mã 0, đơn vị 99/99, tích hợp 103/103. Chờ Codex kiểm lại rồi commit và giao T-041.
+
+## T-040 xong ngày 23/12/2026
+
+Codex kiểm lại đạt BUG-017, 052 đến 055, chạy 33/33 và chạy riêng TC-044 đạt. Đã đóng cả năm. Chưa đo tốc độ báo cáo với dữ liệu nhiều tháng, để ở UAT.
+T-041 giao Antigravity theo .local-db/T-041-spec.md. Antigravity là AI duy nhất sửa mã.

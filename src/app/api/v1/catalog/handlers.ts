@@ -9,13 +9,13 @@ type Tx = Prisma.TransactionClient;
 type Context = { params: Promise<{ id: string }> };
 const admins = ['OWNER', 'MANAGER'] as const;
 
-async function handle<T>(request: Request, schema: z.ZodType<T>, action: (tx: Tx, data: T) => Promise<unknown>,
+async function handle<T>(request: Request, schema: z.ZodType<T>, action: (tx: Tx, data: T, actorId: string) => Promise<unknown>,
   status: 200 | 201, stock: boolean) {
   try {
     const auth = await requireSession(stock ? [...admins, 'BARISTA'] : admins);
     const parsed = schema.safeParse(await request.json());
     if (!parsed.success) throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng kiểm tra lại thông tin thực đơn.');
-    const saved = await change(auth, tx => action(tx, parsed.data));
+    const saved = await change(auth, tx => action(tx, parsed.data, auth.user.id));
     return NextResponse.json(saved, { status });
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'P2025')
@@ -24,13 +24,13 @@ async function handle<T>(request: Request, schema: z.ZodType<T>, action: (tx: Tx
   }
 }
 
-export function create<T>(schema: z.ZodType<T>, action: (tx: Tx, data: T) => Promise<unknown>) {
+export function create<T>(schema: z.ZodType<T>, action: (tx: Tx, data: T, actorId: string) => Promise<unknown>) {
   return (request: Request) => handle(request, schema, action, 201, false);
 }
 
-export function patch<T>(schema: z.ZodType<T>, action: (tx: Tx, data: T, id: string) => Promise<unknown>, stock = false) {
+export function patch<T>(schema: z.ZodType<T>, action: (tx: Tx, data: T, id: string, actorId: string) => Promise<unknown>, stock = false) {
   return async (request: Request, context: Context) => {
     const { id } = await context.params;
-    return handle(request, schema, (tx, data) => action(tx, data, id), 200, stock);
+    return handle(request, schema, (tx, data, actorId) => action(tx, data, id, actorId), 200, stock);
   };
 }

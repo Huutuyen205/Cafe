@@ -193,3 +193,20 @@ it('TC-048 internal details stay out of logs and client responses', async () => 
     expect(records.includes(jar.token)).toBe(false);
   } finally { log.mockRestore(); }
 });
+
+it('BUG-017 nhật ký nhân sự nêu đúng phần đã đổi, không lộ mật khẩu', async () => {
+  await as('OWNER');
+  const id = (await db.user.create({ data: { username: 'nhatky', fullName: 'Cũ', role: 'MANAGER',
+    passwordHash: await hashSecret(password), approvalPinHash: await hashSecret(password) } })).id;
+  ids.nhatky = id;
+  const newPassword = generateSessionToken();
+  for (const data of [{ fullName: 'Mới', role: 'CASHIER', password: newPassword }, { status: 'LOCKED' }, { status: 'ACTIVE' }])
+    expect((await patch('nhatky', data)).status).toBe(200);
+  const logs = await db.auditLog.findMany({ where: { targetId: id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  expect(logs.map(l => [l.action, l.detail])).toEqual([
+    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: tên "Cũ" thành "Mới", vai trò MANAGER thành CASHIER, đặt lại mật khẩu, xóa PIN duyệt.'],
+    ['USER_LOCKED', 'Khóa tài khoản @nhatky và thu hồi mọi phiên hoạt động. Thay đổi: trạng thái ACTIVE thành LOCKED.'],
+    ['USER_UPDATED', 'Cập nhật nhân sự @nhatky: trạng thái LOCKED thành ACTIVE.'],
+  ]);
+  expect(JSON.stringify(logs)).not.toContain(newPassword);
+});

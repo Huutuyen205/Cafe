@@ -79,6 +79,14 @@ export async function PATCH(
         },
       });
 
+      // BUG-017: say what changed, never the password itself.
+      const changes = [
+        user.fullName !== target.fullName && `tên "${target.fullName}" thành "${user.fullName}"`,
+        user.role !== target.role && `vai trò ${target.role} thành ${user.role}`,
+        user.status !== target.status && `trạng thái ${target.status} thành ${user.status}`,
+        newPasswordHash && 'đặt lại mật khẩu',
+        target.approvalPinHash && !user.approvalPinHash && 'xóa PIN duyệt',
+      ].filter(Boolean).join(', ') || 'không đổi thông tin';
       const locking = nextStatus === 'LOCKED' && target.status !== 'LOCKED';
       if (locking || newPasswordHash || nextRole !== target.role) {
         await tx.session.updateMany({
@@ -92,7 +100,7 @@ export async function PATCH(
           action: 'USER_LOCKED',
           targetType: 'User',
           targetId: target.id,
-          detail: `Khóa tài khoản @${target.username} và thu hồi mọi phiên hoạt động.`,
+          detail: `Khóa tài khoản @${target.username} và thu hồi mọi phiên hoạt động. Thay đổi: ${changes}.`,
         });
       } else {
         await writeAuditLog(tx, {
@@ -100,7 +108,7 @@ export async function PATCH(
           action: 'USER_UPDATED',
           targetType: 'User',
           targetId: target.id,
-          detail: `Cập nhật nhân sự @${target.username} (${user.role}/${user.status}).`,
+          detail: `Cập nhật nhân sự @${target.username}: ${changes}.`,
         });
       }
 

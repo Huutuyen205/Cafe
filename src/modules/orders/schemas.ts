@@ -16,7 +16,8 @@ const payment = z.strictObject({
 const items = z.array(item).min(1).max(30);
 const payments = z.array(payment).max(3);
 const version = money.positive();
-const reason = text.trim().refine(s => [...s].length >= 3 && [...s].length <= 200);
+export const reasonText = (max: number) => text.trim().refine(s => [...s].length >= 3 && [...s].length <= max);
+const reason = reasonText(200);
 // PIN format is checked only on a new command, after replay lookup.
 const approval = z.strictObject({ approverId: identifier, pin: z.string() }).optional();
 const discount = z.strictObject({
