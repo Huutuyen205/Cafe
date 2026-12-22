@@ -13,3 +13,6 @@
 | BUG-009 | E02-REQ-02 | C | Gửi lại cùng khóa, đổi thời điểm tạo nháp 1 ms | 409 | Nhận lại 201 | Cao | Antigravity | Codex | Antigravity | 1 | Đóng |
 | BUG-010 | E03-REQ-02, E03-REQ-07 | DB | Cập nhật món đã thu từ chờ sang xong, sửa mốc nhận | Chặn đổi sai bước và ghi đè | SQL cho phép nhảy bước | Trung bình | Antigravity | Codex | Antigravity | 1 | Đóng |
 | BUG-011 | NFR-03 | DB | Cấp thử SELECT cho anon trong giao dịch thử | Không thấy lịch sử migration | Đọc được 2 dòng khi được cấp quyền | Trung bình | Antigravity | Codex | Antigravity | 1 | Đóng |
+| BUG-012 | E01-REQ-08..09 | O M | Dán -1000 hoặc 1.5 vào giá, phụ thu hoặc giá topping | Từ chối giá không hợp lệ | Hàm lọc biến thành 1000 hoặc 15 trước khi kiểm tra | Nghiêm trọng | Codex | Antigravity | Codex | 1 | Đóng |
+| BUG-013 | E01-REQ-10 | M B | Quản lý mở sửa món, pha chế báo hết, quản lý chỉ sửa tên rồi lưu | Giữ trạng thái hết | Đọc mã thấy PATCH luôn gửi trạng thái cũ cho cả món và topping | Cao | Codex | Antigravity | Codex | 1 | Đóng |
+| BUG-014 | E01-REQ-03 | O M | Bấm đăng xuất ở khu quản trị khi mất kết nối | Cảnh báo chưa đăng xuất và cho thử lại | AdminShell chuyển về đăng nhập cả khi yêu cầu thất bại, phiên có thể còn hiệu lực | Cao | Codex | Antigravity | Codex | 1 | Đóng |

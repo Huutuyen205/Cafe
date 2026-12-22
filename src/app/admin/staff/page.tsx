@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { AdminShell } from '@/components/admin/admin-shell';
 import { RoleGuard } from '@/components/auth/role-guard';
 import { canManageUserRole } from '@/modules/auth/policy';
 import {
@@ -26,7 +25,6 @@ export default function AdminStaffPage() {
 }
 
 function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
-  const router = useRouter();
   const isOwner = currentUser.role === 'OWNER';
   const assignableRoles = isOwner ? ALL_ROLES : MANAGER_ROLES;
 
@@ -69,57 +67,8 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
     return () => window.clearTimeout(timer);
   }, [loadUsers]);
 
-  const handleLogout = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
-    router.replace('/login');
-  };
-
   return (
-    <div className="min-h-screen flex flex-col">
-      <header
-        className="border-b px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3"
-        style={{
-          backgroundColor: 'var(--color-brand-primary)',
-          borderColor: 'var(--color-brand-primary-hover)',
-          color: 'var(--color-brand-primary-fg)',
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <span className="text-[18px] font-bold">Quản trị Cafe POS</span>
-          <span
-            className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold"
-            style={{ backgroundColor: 'var(--color-brand-accent)', color: '#FFFFFF' }}
-          >
-            {currentUser.fullName} · {ROLE_LABELS[currentUser.role]}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/pos"
-            className="inline-flex items-center min-h-[40px] px-3 rounded-xl border text-[13px] font-semibold"
-            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
-          >
-            Quầy POS
-          </Link>
-          <Link
-            href="/kds"
-            className="inline-flex items-center min-h-[40px] px-3 rounded-xl border text-[13px] font-semibold"
-            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
-          >
-            Màn hình KDS
-          </Link>
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="min-h-[40px] px-3 rounded-xl border text-[13px] font-semibold cursor-pointer"
-            style={{ borderColor: 'rgba(255,253,249,0.35)' }}
-          >
-            Đăng xuất
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-5">
+    <AdminShell currentUser={currentUser}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-bold">Nhân sự & Mã PIN duyệt 6 số</h1>
@@ -381,8 +330,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
             }}
           />
         )}
-      </main>
-    </div>
+    </AdminShell>
   );
 }
 

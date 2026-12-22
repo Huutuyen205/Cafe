@@ -131,7 +131,7 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | FR | BR | Màn hình | API | Test | Trạng thái |
 |---|---|---|---|---|---|
 | E01-REQ-01..07 | BR-19, 20 | SCR-01, SCR-08 | API-01..07 | | Có code, chưa chạy với DB |
-| E01-REQ-08..10 | BR-07, 08 | SCR-06 | API-10..13 | TC-006, 008..010, 033 | T-011 kiểm thử API. Còn màn hình, đối chiếu đơn cũ và đồng bộ trình duyệt ở T-012, T-020, T-030 |
+| E01-REQ-08..10 | BR-07, 08 | SCR-06 | API-10..13 | TC-006, 008..010, 033 | T-011 và T-012 đã thử API và SCR-06 ở 390px, 1280px. Còn đối chiếu đơn cũ và đồng bộ ở T-020, T-030 |
 | E01-REQ-11..12 | BR-10 | SCR-02, SCR-07 | API-14..16 | | Chưa làm |
 | E02-REQ-01..04, 11 | BR-01, 03, 07..10, 18 | SCR-02, SCR-03 | API-20..23 | | Chưa làm |
 | E02-REQ-05..06 | BR-02, 04..06 | SCR-03 | API-24..26 | | Chưa làm |
