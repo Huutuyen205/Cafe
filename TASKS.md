@@ -19,8 +19,8 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-021 | E02-REQ-01..04, 08..11 | Màn hình POS, thu tiền, hóa đơn 80mm | Antigravity | Codex | Codex | T-020 | Xong |
 | T-022 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: API | Codex | Claude | Antigravity | T-020 | Xong |
 | T-023 | E02-REQ-05..07 | Giảm giá, hủy, chuyển / tách / gộp: màn hình | Antigravity | Claude (vòng đầu Codex) | Claude | T-022 | Xong |
-| T-030 | E03-REQ-01..07 | KDS, sự kiện: API | Claude | Codex | Antigravity | T-020 | Chờ |
-| T-031 | E03-REQ-01..07 | KDS: màn hình | Antigravity | Claude | Claude | T-030 | Chờ |
+| T-030 | E03-REQ-01..07 | KDS, sự kiện: API | Claude | Codex | Antigravity | T-020 | Xong |
+| T-031 | E03-REQ-01..07 | KDS: màn hình | Antigravity | Claude | Claude | T-030 | Đang làm |
 | T-040 | E04-REQ-01..07 | Chốt ca, báo cáo: API | Claude | Codex | Antigravity | T-022 | Chờ |
 | T-041 | E04-REQ-01..07 | Ca, báo cáo: màn hình | Antigravity | Claude | Claude | T-040 | Chờ |
 | T-050 | Tất cả | UAT 3 vòng, họp, sửa lỗi | Cả ba | Xoay vòng | Xoay vòng | T-041 | Chờ |

@@ -12,6 +12,8 @@ function connect(max: number) {
     connectionString: getEnv().DATABASE_URL,
     max,
     idleTimeoutMillis: 20_000,
+    // A request that cannot get a connection leaves the queue instead of waiting forever.
+    connectionTimeoutMillis: 5_000,
   });
   return new PrismaClient({ adapter });
 }

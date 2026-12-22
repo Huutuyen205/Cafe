@@ -26,12 +26,16 @@ import { POST as transfer } from '@/app/api/v1/orders/[id]/transfer/route';
 import { POST as split } from '@/app/api/v1/orders/[id]/split/route';
 import { POST as merge } from '@/app/api/v1/orders/[id]/merge/route';
 import { POST as voidItem } from '@/app/api/v1/orders/[id]/items/[itemId]/void/route';
+import { GET as queue } from '@/app/api/v1/kds/queue/route';
+import { PATCH as progress } from '@/app/api/v1/kds/items/route';
+import { POST as ack } from '@/app/api/v1/kds/ack/route';
+import { GET as stream } from '@/app/api/v1/events/stream/route';
 
 const jar = new AsyncLocalStorage<string>();
 vi.mock('next/headers', () => ({ cookies: async () => ({
   get: () => jar.getStore() ? { value: jar.getStore() } : undefined,
 }) }));
-const routes = { discount, cancel, transfer, split, merge, voidItem, list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
+const routes = { queue, progress, ack, stream, discount, cancel, transfer, split, merge, voidItem, list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
 export const db = getDb();
 const tokens: Record<string, string> = {};
 export const tables: { id: string; areaId: string }[] = [];

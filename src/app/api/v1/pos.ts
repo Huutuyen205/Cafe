@@ -6,6 +6,9 @@ import { requireSession, type AuthenticatedContext } from '@/server/session';
 
 export type Context = { params: Promise<{ id: string }> };
 type Result = { body: unknown; status: number };
+const sellers = ['OWNER', 'MANAGER', 'CASHIER'] as const;
+export const baristas = ['OWNER', 'MANAGER', 'BARISTA'] as const;
+type Roles = typeof sellers | typeof baristas;
 
 function posError(error: unknown) {
   if (error instanceof Error && 'code' in error && error.code === 'P2025')
@@ -21,24 +24,25 @@ export function parse<T>(schema: z.ZodType<T>, input: unknown) {
   return result.data;
 }
 
-export async function read(run: (auth: AuthenticatedContext) => unknown) {
+export async function read(run: (auth: AuthenticatedContext) => unknown, roles: Roles = sellers) {
   try {
-    const auth = await requireSession(['OWNER', 'MANAGER', 'CASHIER']);
+    const auth = await requireSession(roles);
     return NextResponse.json(await run(auth));
   } catch (error) { return posError(error); }
 }
 
-export async function write<T>(request: Request, schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>) {
+export async function write<T>(request: Request, schema: z.ZodType<T>,
+  run: (auth: AuthenticatedContext, input: T) => Promise<Result>, roles: Roles = sellers) {
   try {
-    const auth = await requireSession(['OWNER', 'MANAGER', 'CASHIER']);
+    const auth = await requireSession(roles);
     const input = parse(schema, await request.json());
     const result = await run(auth, input);
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) { return posError(error); }
 }
 
-export function post<T>(schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>) {
-  return (request: Request) => write(request, schema, run);
+export function post<T>(schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>, roles?: Roles) {
+  return (request: Request) => write(request, schema, run, roles);
 }
 
 export function postById<T>(schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T, id: string) => Promise<Result>) {

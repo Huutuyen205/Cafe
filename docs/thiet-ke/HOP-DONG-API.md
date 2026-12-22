@@ -136,7 +136,9 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 
 - `OrderDto` thêm `mergedIntoOrderId`, `paidByName`.
 - `GET /orders`: `items[]` gồm `{ id, code, status, serviceType, tableName, total, submittedAt, paidAt, createdByName, itemCount }`, mới nhất trước.
-- `GET /kds/queue`: món có thêm `acked: boolean`.
+- `GET /kds/queue`: món có thêm `acked: boolean`. Món đã hủy luôn là `true` vì không cần báo nhận. `sentAt` của phiếu là giờ gửi sớm nhất trong phiếu.
+- `PATCH /kds/items`: trả `{ items: [{ id, status }] }`. Có mã món không tồn tại thì 404 và không ghi gì. `POST /kds/ack`: trả `{ acked: số món vừa ghi lần đầu }`, bỏ qua món đã nhận, đã hủy hoặc không tồn tại.
+- `GET /events/stream`: mỗi sự kiện có dạng `event: kds.changed`, `data: {}`. Trình duyệt phải `addEventListener` theo từng tên. Máy chủ kiểm phiên mỗi 12 giây, chờ kết quả tối đa 3 giây, nên đóng kết nối trong khoảng 15 giây khi phiên bị thu hồi, hết hạn, tài khoản bị khóa, đổi vai trò hoặc không kiểm được phiên. Trình duyệt tự nối lại và vẫn tải lại định kỳ.
 - `GET /shifts/current`: `pendingExplanation: { shiftId, openedAt, closedAt, openingCash, expectedCash, countedCash, variance }`.
 - `GET /shifts?from&to&page`: `{ items, total, page, pageSize }`.
 - API-55: `byDay[{ date, orderCount, total }]`, `byMethod[{ method, amount, count }]`, `byShift[{ shiftId, openedAt, closedAt, openedByName, total, orderCount }]`.

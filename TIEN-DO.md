@@ -43,3 +43,14 @@ Claude tiếp tục là trưởng nhóm và làm chính backend, database, API, 
 
 Antigravity sửa BUG-037 đến BUG-044, báo đã tái hiện trước và thử lại sau trên trình duyệt ở 1280px, bốn lỗi ở 390px. Claude đọc độc lập các hàm quy tắc, hook PIN, luồng gửi lệnh, hộp thu tiền và rà các điểm sửa còn lại, rồi tự chạy `node .local-db/check-nhanh.mjs`: mã thoát 0, 81/81 test đơn vị, 70/70 test tích hợp, build 29/29. Đóng tám lỗi.
 Chưa thử: khóa PIN 5 phút trên trình duyệt thật (để ở UAT), máy in 80mm thật, BUG-040 trên trình duyệt chỉ thử lệnh tạo đơn, tám lệnh khác dùng chung một hàm gửi. Việc tiếp theo: Claude làm T-030.
+
+## T-030 chờ kiểm tra độc lập ngày 23/12/2026
+
+Claude đã làm API pha chế và SSE, `node .local-db/check-nhanh.mjs` mã 0, đơn vị 81/81, tích hợp 82/82. Phiếu: docs/ban-giao/T-030-ket-qua.md. Chưa commit. Codex review mã, Antigravity thử trên ứng dụng thật, cả hai không sửa mã. Đạt thì commit rồi giao T-031 cho Antigravity.
+
+Antigravity kiểm T-030 đạt 6/6, không lượt nào trên 2 giây trong 400 lượt. Codex tìm BUG-045 đến 047, Claude đã sửa, kiểm tra đủ mã 0, tích hợp 85/85. Chờ Codex kiểm lại rồi commit.
+
+## T-030 xong ngày 23/12/2026
+
+Codex kiểm lại vòng 2, BUG-045 đến 047 đều đạt và đã đóng. Claude chạy `node .local-db/check-nhanh.mjs` mã 0, đơn vị 81/81, tích hợp 86/86. Chưa thử tải nặng riêng cho thu tiền và duyệt PIN khi hết kết nối database, để ở UAT.
+T-031 giao Antigravity theo .local-db/T-031-spec.md. Antigravity là AI duy nhất sửa mã. Claude chỉ soạn thiết kế T-040.
