@@ -66,8 +66,11 @@ it('TC-046 database constraints and immutable ledgers, including one explanation
   const modifier = await db.modifier.create({ data: { name: 'Ice', price: 0 } });
   await db.orderItemModifier.create({ data: { orderItemId, modifierId: modifier.id, name: modifier.name, price: 0 } });
   await db.shiftHandoverSnapshot.create({ data: { shiftId, orderId, tableId: table.id, tableName: table.name, orderCode: 'ORD-20261222-0001', total: 1000 } });
-  await db.order.update({ where: { id: orderId }, data: { status: 'PAID', paidAt: new Date(), paidShiftId: shiftId, paidBy: id, paidByName: 'O' } });
-  await db.payment.create({ data: { orderId, shiftId, method: 'CASH', amount: 1000, receivedAmount: 1000 } });
+  // Settlement and its receipts must commit together (BUG-016).
+  await db.$transaction(async tx => {
+    await tx.order.update({ where: { id: orderId }, data: { status: 'PAID', paidAt: new Date(), paidShiftId: shiftId, paidBy: id, paidByName: 'O' } });
+    await tx.payment.create({ data: { orderId, shiftId, method: 'CASH', amount: 1000, receivedAmount: 1000 } });
+  });
   await db.shift.update({ where: { id: shiftId }, data: { status: 'CLOSED', closedBy: id, closedAt: new Date(), expectedCash: 1000, countedCash: 12000, variance: 11000 } });
   await db.auditLog.create({ data: { action: 'CLOSE', targetType: 'Shift', targetId: shiftId, detail: 'closed' } });
   const client = await pool.connect();

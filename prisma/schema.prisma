@@ -307,6 +307,8 @@ model Order {
   paidByName                       String?                 @map("paid_by_name")
   paidShift                        Shift?                  @relation("OrderPaidShiftId", fields: [paidShiftId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   paidShiftId                      String?                 @map("paid_shift_id")
+  /// Managed by PostgreSQL only. Never expose this internal marker in order DTOs.
+  settlementTx                     String?                 @map("settlement_tx") @ignore
   subtotal                         Int
   discountType                     DiscountType?           @map("discount_type")
   discountValue                    Int?                    @map("discount_value")

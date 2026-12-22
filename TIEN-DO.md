@@ -17,4 +17,6 @@ BUG-015 đã commit cục bộ tại 4e9d582. T-013 đã có API-14 đến API-1
 
 T-013 đã commit cục bộ tại 198946b. T-014 đang làm sơ đồ /tables và quản trị /admin/tables.
 
-T-014 đã thử trên trình duyệt ở 390px và 1280px với bốn vai. Codex đã review giao diện, npm run check qua 36/36 kiểm thử và build 24/24 trang. Claude đã duyệt quyền và bảo mật T-014. Bàn có khách và lỗi 409 trên trình duyệt cần kiểm tra lại ở T-020. Xử lý BUG-016 trước T-020.
+T-014 đã thử trên trình duyệt ở 390px và 1280px với bốn vai. Codex đã review giao diện, npm run check qua 36/36 kiểm thử và build 24/24 trang. Claude đã duyệt quyền và bảo mật T-014. Bàn có khách và lỗi 409 trên trình duyệt cần kiểm tra lại ở T-020. Đã xử lý BUG-016 trước T-020.
+
+T-014 đã commit tại b4df1ae. Claude đã đồng ý đóng BUG-016 sau khi rà mã, npm run check qua 43/43 kiểm thử và build 24/24 trang. BUG-019 đến BUG-021 cần sửa trước khi đưa đơn thật lên sơ đồ thử nghiệm.
