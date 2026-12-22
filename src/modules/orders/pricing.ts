@@ -7,17 +7,19 @@ function invalid(): never {
   throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng kiểm tra món, cỡ và topping đã chọn.');
 }
 
-export async function priceItems(tx: Prisma.TransactionClient, items: ItemInput[]) {
+export async function priceItems(tx: Prisma.TransactionClient, items: ItemInput[], preview = false) {
   const ids = [...new Set(items.map(i => i.menuItemId))];
   const modifierIds = [...new Set(items.flatMap(i => i.modifierIds))];
   const before = await tx.menuItem.findMany({ where: { id: { in: ids } }, select: { id: true, categoryId: true } });
   if (before.length !== ids.length) invalid();
-  const categories = [...new Set(before.map(i => i.categoryId))];
-  await tx.$queryRaw`SELECT id FROM categories WHERE id IN (${Prisma.join(categories)}) ORDER BY id FOR SHARE`;
-  await tx.$queryRaw`SELECT id FROM menu_items WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
-  await tx.$queryRaw`SELECT id FROM size_options WHERE menu_item_id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
-  if (modifierIds.length)
-    await tx.$queryRaw`SELECT id FROM modifiers WHERE id IN (${Prisma.join(modifierIds)}) ORDER BY id FOR SHARE`;
+  if (!preview) {
+    const categories = [...new Set(before.map(i => i.categoryId))];
+    await tx.$queryRaw`SELECT id FROM categories WHERE id IN (${Prisma.join(categories)}) ORDER BY id FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM menu_items WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM size_options WHERE menu_item_id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
+    if (modifierIds.length)
+      await tx.$queryRaw`SELECT id FROM modifiers WHERE id IN (${Prisma.join(modifierIds)}) ORDER BY id FOR SHARE`;
+  }
 
   const menu = await tx.menuItem.findMany({ where: { id: { in: ids } },
     include: { category: true, sizeOptionMenuItemIdRows: true } });

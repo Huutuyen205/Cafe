@@ -16,13 +16,32 @@ const payment = z.strictObject({
 const items = z.array(item).min(1).max(30);
 const payments = z.array(payment).max(3);
 const version = money.positive();
+const reason = text.trim().refine(s => [...s].length >= 3 && [...s].length <= 200);
+// PIN format is checked only on a new command, after replay lookup.
+const approval = z.strictObject({ approverId: identifier, pin: z.string() }).optional();
+const discount = z.strictObject({
+  type: z.enum(['PERCENT', 'AMOUNT']), value: money.positive(), reason, approval,
+}).refine(d => d.type !== 'PERCENT' || d.value <= 100);
+export const discountSchema = command.extend({ version, discount: discount.nullable() });
+export const voidSchema = command.extend({ version, reason, approval });
+export const transferSchema = command.extend({ version, tableId: identifier });
+export const splitSchema = transferSchema.extend({
+  items: z.array(z.strictObject({ orderItemId: identifier, quantity: z.number() })),
+});
+export const mergeSchema = command.extend({ version, targetOrderId: identifier, targetVersion: version });
+export type Discount = z.infer<typeof discount>;
+export type DiscountInput = z.infer<typeof discountSchema>;
+export type VoidInput = z.infer<typeof voidSchema>;
+export type TransferInput = z.infer<typeof transferSchema>;
+export type SplitInput = z.infer<typeof splitSchema>;
+export type MergeInput = z.infer<typeof mergeSchema>;
 export const createOrderSchema = command.extend({
   serviceType: z.enum(['DINE_IN', 'TAKEAWAY']), paymentMode: z.enum(['PAY_FIRST', 'PAY_LATER']),
   tableId: identifier.optional(), orderCode: identifier.optional(),
   draftStartedAt: z.iso.datetime({ offset: true }).refine(s => Number.isFinite(Date.parse(s)))
-    .transform(s => new Date(s).toISOString()), items, payments: payments.optional(),
+    .transform(s => new Date(s).toISOString()), items, discount: discount.optional(), payments: payments.optional(),
 }).refine(d => (d.serviceType === 'DINE_IN') === !!d.tableId &&
-  (d.paymentMode === 'PAY_FIRST' ? !!d.payments : !!d.tableId && !d.payments && !d.orderCode));
+  (d.paymentMode === 'PAY_FIRST' ? !!d.payments : !!d.tableId && !d.payments && !d.orderCode && !d.discount));
 export const addItemsSchema = command.extend({ version, items });
 export const paySchema = command.extend({ version, payments });
 export const orderQuery = z.strictObject({

@@ -76,6 +76,25 @@ async function lockAreas(tx: Tx, ids: string[]) {
   return rows;
 }
 
+export async function lockSeating(tx: Tx, ids: string[], destination?: string) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return;
+  const where = { id: { in: unique } };
+  const before = await tx.table.findMany({ where, select: { id: true, areaId: true } });
+  if (before.length !== unique.length) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bàn.');
+  const areas = await lockAreas(tx, before.map(t => t.areaId));
+  await tx.$queryRaw`SELECT id FROM tables WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR UPDATE`;
+  const tables = await tx.table.findMany({ where, select: tableFields });
+  if (before.some(t => tables.find(row => row.id === t.id)?.areaId !== t.areaId))
+    throw new AppError(409, 'TABLE_CHANGED', 'Bàn đã đổi khu vực. Vui lòng tải lại sơ đồ.');
+  if (destination) {
+    const table = tables.find(t => t.id === destination)!;
+    if (!table.active || !areas.find(a => a.id === table.areaId)?.active)
+      throw new AppError(409, 'TABLE_INACTIVE', 'Bàn hoặc khu vực đang tạm ngưng.');
+    return table;
+  }
+}
+
 // All changes to a table and all seating operations must lock area before table.
 export async function lockTable(tx: Tx, id: string, destination?: string) {
   const previous = await tx.table.findUniqueOrThrow({ where: { id }, select: { areaId: true } });
@@ -87,7 +106,7 @@ export async function lockTable(tx: Tx, id: string, destination?: string) {
   return { table, areaActive: areas.find(a => a.id === table.areaId)!.active };
 }
 
-async function ensureEmpty(tx: Tx, tableId: string) {
+export async function ensureEmpty(tx: Tx, tableId: string) {
   if (await tx.order.findFirst({ where: { ...holding, tableId }, select: { id: true } })) occupied();
 }
 

@@ -20,11 +20,18 @@ import { PATCH as stock } from '@/app/api/v1/catalog/items/[id]/availability/rou
 import { PATCH as topping } from '@/app/api/v1/catalog/modifiers/[id]/availability/route';
 import type { ItemInput } from '@/modules/orders/schemas';
 
+import { POST as discount } from '@/app/api/v1/orders/[id]/discount/route';
+import { POST as cancel } from '@/app/api/v1/orders/[id]/void/route';
+import { POST as transfer } from '@/app/api/v1/orders/[id]/transfer/route';
+import { POST as split } from '@/app/api/v1/orders/[id]/split/route';
+import { POST as merge } from '@/app/api/v1/orders/[id]/merge/route';
+import { POST as voidItem } from '@/app/api/v1/orders/[id]/items/[itemId]/void/route';
+
 const jar = new AsyncLocalStorage<string>();
 vi.mock('next/headers', () => ({ cookies: async () => ({
   get: () => jar.getStore() ? { value: jar.getStore() } : undefined,
 }) }));
-const routes = { list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
+const routes = { discount, cancel, transfer, split, merge, voidItem, list, create, detail, add, pay, reserve, current, open, store, floor, area, table, stock, topping };
 export const db = getDb();
 const tokens: Record<string, string> = {};
 export const tables: { id: string; areaId: string }[] = [];
@@ -38,9 +45,9 @@ export const draft = (index = 0) => ({
 export const cash = (amount = 120000) => ({ method: 'CASH', amount, receivedAmount: amount });
 export const payment = () => ({ ...key(), version: 1, payments: [cash()] });
 
-export function call(route: keyof typeof routes, body: unknown = {}, id = '', user = 'C', query = '') {
+export function call(route: keyof typeof routes, body: unknown = {}, id = '', user = 'C', query = '', itemId = '') {
   const req = new Request('http://127.0.0.1/api/v1/' + route + query, { method: 'POST', body: JSON.stringify(body) });
-  return jar.run(tokens[user] ?? '', () => routes[route](req, { params: Promise.resolve({ id }) }));
+  return jar.run(tokens[user] ?? '', () => routes[route](req, { params: Promise.resolve({ id, itemId }) }));
 }
 
 export async function json(response: Promise<Response>, status = 200) {

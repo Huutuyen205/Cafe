@@ -28,7 +28,7 @@ export async function read(run: (auth: AuthenticatedContext) => unknown) {
   } catch (error) { return posError(error); }
 }
 
-async function write<T>(request: Request, schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>) {
+export async function write<T>(request: Request, schema: z.ZodType<T>, run: (auth: AuthenticatedContext, input: T) => Promise<Result>) {
   try {
     const auth = await requireSession(['OWNER', 'MANAGER', 'CASHIER']);
     const input = parse(schema, await request.json());
