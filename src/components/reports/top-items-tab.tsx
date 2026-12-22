@@ -150,7 +150,7 @@ export function TopItemsTab({
         }}
       >
         Xếp hạng theo số lượng bán thực tế (đã loại món hủy). Doanh thu từng món tính{' '}
-        <strong>trước giảm giá</strong> (E04-REQ-06).
+        <strong>trước giảm giá</strong>.
       </p>
 
       {items.length === 0 ? (

@@ -2590,7 +2590,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
             {shiftState.shift ? (
               <Link
                 href="/shift"
-                className="inline-flex items-center min-h-[44px] sm:min-h-[32px] rounded-full px-3 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                className="inline-flex items-center min-h-[44px] rounded-full px-3 py-0.5 text-[11px] font-bold whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--color-status-success-subtle)',
                   color: 'var(--color-status-success-text)',

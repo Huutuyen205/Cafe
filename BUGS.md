@@ -75,3 +75,8 @@
 | BUG-071 | E02-REQ-08, E02-REQ-09 | C | UAT 2: chuyển V01 sang V04 rồi mở ngay hộp tách bàn | V04 đã có khách, V01 trống | Tái hiện 1/1: danh sách bàn cũ khoảng 1 đến 2 giây | Trung bình | Antigravity | Claude | Antigravity | 1 | Đóng |
 | BUG-072 | E04-REQ-03 | O M | UAT 2: lịch sử ca tải quá hạn | Chỉ báo lỗi tải | Tái hiện 1/1: vừa báo quá hạn vừa báo chưa có ca nào. Nhật ký mắc cùng lỗi, thấy qua đọc mã | Trung bình | Codex | Claude | Antigravity | 1 | Đóng |
 | BUG-073 | NFR-05 | O M | UAT 2: đọc tiêu đề ở thực đơn và báo cáo | Không có thuật ngữ kỹ thuật | Còn SizeOption, AuditLog, INV-6. Khi kiểm thấy thêm 18 câu có mã nội bộ như BR-15, đã bỏ, đọc lại ở vòng 3 | Thấp | Codex | Claude | Antigravity | 1 | Đóng |
+| BUG-074 | E03 | B | UAT 3: mất mạng khi đang cuộn ở màn hình pha chế | Thấy báo lỗi, nút bị khóa | Tái hiện 2/2: nút pha vẫn bấm được, báo lỗi nằm ngoài tầm nhìn | Trung bình | Codex | Claude | Antigravity | 1 | Đóng |
+| BUG-075 | NFR-05 | B | UAT 3: có phiếu mới ở màn hình 390px | Bấm được mọi nút | Nút phiếu mới che nút Làm cả phiếu | Thấp | Codex | Claude | Antigravity | 2 | Đóng |
+| BUG-076 | NFR-05 | O M C | UAT 3: đọc chữ ở báo cáo món và hộp chốt ca | Không có mã nội bộ, chữ đúng nghĩa | Còn mã E04-REQ-06 và chữ chụp ảnh | Thấp | Antigravity, Claude | Claude | Antigravity | 1 | Đóng |
+| BUG-077 | NFR-05 | O M | UAT 3: mở chi tiết ca | Hiện thông tin dễ hiểu | Tái hiện 2/2: hiện mã nội bộ của ca | Thấp | Antigravity | Claude | Antigravity | 1 | Đóng |
+| BUG-078 | NFR-05 | O M | UAT 3: mở trang nhân sự trên điện thoại | Nút tối thiểu 44px, không tràn | Tái hiện 2/2: nút 38px, bảng 6 cột khó đọc | Thấp | Antigravity | Claude | Antigravity | 2 | Đóng |

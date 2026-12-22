@@ -137,10 +137,10 @@ export function ShiftDetailModal({
           <div className="min-w-0">
             <h2 className="text-[18px] font-bold">Chi tiết ca làm việc</h2>
             <p
-              className="text-[12px] font-mono truncate"
+              className="text-[12px] truncate"
               style={{ color: 'var(--color-text-secondary)' }}
             >
-              {shiftId}
+              {detail ? `Mở lúc ${formatDateTimeVn(detail.openedAt)}` : loading ? 'Đang tải…' : 'Chưa tải được thông tin ca'}
             </p>
           </div>
           <button

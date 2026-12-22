@@ -98,3 +98,9 @@ Tiếp theo: UAT vòng 2, Codex đóng Chủ quán và Quản lý, Antigravity �
 Đủ ba vai, kết quả ở UAT.md và docs/uat/V2-*.md. Tiền khớp. Claude sửa BUG-069 đến 073, `node .local-db/check-nhanh.mjs` mã 0, đơn vị 130/130, tích hợp 105/105. Luật lint mới bắt được đúng mã cũ của BUG-069. Ba dòng mong đợi trong auth.test.ts đổi theo chữ nhật ký tiếng Việt. Chưa commit, chờ Antigravity thử lại trên trình duyệt rồi chạy vòng 3.
 
 Antigravity thử lại BUG-069 đến 073 đạt cả năm, phiếu docs/ban-giao/T-050-kiem-vong-2.md. Theo góp ý khi kiểm, Claude cập nhật sơ đồ ngay cả khi gộp bàn và bỏ mã nội bộ còn sót trong câu chữ. Hai chỗ này chưa thử trên trình duyệt, đưa vào vòng 3. `node .local-db/check-nhanh.mjs` chạy lại mã 0, đơn vị 130/130, tích hợp 105/105. Bắt đầu UAT vòng 3: Antigravity đóng Chủ quán và Quản lý, Claude đóng Thu ngân, Codex đóng Pha chế.
+
+## UAT vòng 3 ngày 23/12/2026
+
+Đủ ba vai, kết quả ở UAT.md và docs/uat/V3-*.md. Tiền khớp, không có lỗi Nghiêm trọng hay Cao. Claude sửa BUG-074 đến 078, `node .local-db/check-nhanh.mjs` mã 0, đơn vị 130/130, tích hợp 105/105, build 40/40. Đo tải bằng `npx vitest run --config .local-db/do-tai/config.ts`, số liệu ở UAT.md. Chưa commit, chờ Antigravity thử lại theo .local-db/T-050-kiem-v3.md.
+
+Antigravity thử lại hai lần, BUG-074 đến 078 đều đạt và đã đóng, phiếu docs/ban-giao/T-050-kiem-vong-3.md. Claude chạy lại `node .local-db/check-nhanh.mjs` sau bản sửa cuối: mã 0, đơn vị 130/130, tích hợp 105/105, build 40/40. T-050 xong. Còn chờ Hoàng tự chạy luồng chính để chốt G4. Tiếp theo là T-060.

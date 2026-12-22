@@ -1159,7 +1159,8 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
       </header>
 
       {/* Main Queue Area */}
-      <main className="flex-1 w-full p-3 sm:p-4 space-y-3">
+      {/* BUG-075: spare room so the last ticket can scroll clear of the floating "phiếu mới" button */}
+      <main className="flex-1 w-full p-3 sm:p-4 pb-24 sm:pb-24 space-y-3">
         {logoutError && (
           <div
             role="alert"
@@ -1195,30 +1196,63 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           </div>
         )}
 
-        {networkError && (
-          <div
-            role="alert"
-            className="rounded-xl border px-4 py-3 text-[14px] font-bold flex flex-wrap items-center justify-between gap-3"
-            style={{
-              backgroundColor: 'var(--color-kds-void-bg)',
-              borderColor: 'var(--color-kds-void-border)',
-              color: '#FECACA',
-            }}
-          >
-            <span>⚠ {networkError}</span>
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void fetchQueue('manual')}
-              className="min-h-[44px] px-4 rounded-xl border text-[13px] font-extrabold cursor-pointer disabled:opacity-50"
-              style={{
-                backgroundColor: 'var(--color-kds-surface-card)',
-                borderColor: 'var(--color-kds-void-border)',
-                color: '#FFFFFF',
-              }}
-            >
-              Tải lại hàng đợi
-            </button>
+        {/* BUG-074/075: one compact sticky stack, so messages stay in view and never cover each other */}
+        {(networkError || notice) && (
+          <div className="sticky top-2 z-30 space-y-2">
+            {networkError && (
+              <div
+                role="alert"
+                className="shadow-2xl rounded-xl border px-3 py-1.5 sm:px-4 sm:py-3 text-[13px] sm:text-[14px] leading-tight font-bold flex items-center justify-between gap-3"
+                style={{
+                  backgroundColor: 'var(--color-kds-void-bg)',
+                  borderColor: 'var(--color-kds-void-border)',
+                  color: '#FECACA',
+                }}
+              >
+                <span>⚠ {networkError}</span>
+                <button
+                  type="button"
+                  disabled={refreshing}
+                  onClick={() => void fetchQueue('manual')}
+                  className="min-h-[44px] px-3 sm:px-4 shrink-0 rounded-xl border text-[13px] font-extrabold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--color-kds-surface-card)',
+                    borderColor: 'var(--color-kds-void-border)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  Tải lại
+                </button>
+              </div>
+            )}
+            {notice && (
+              <div
+                role="status"
+                className="shadow-2xl rounded-xl border px-3 py-1 sm:px-4 sm:py-2.5 leading-tight text-[13px] font-bold flex items-center justify-between gap-3"
+                style={
+                  notice.kind === 'warn'
+                    ? {
+                        backgroundColor: 'var(--color-kds-note-bg)',
+                        borderColor: 'var(--color-kds-note-border)',
+                        color: '#FDE68A',
+                      }
+                    : {
+                        backgroundColor: 'var(--color-kds-success-subtle)',
+                        borderColor: 'var(--color-kds-success-bg)',
+                        color: '#86EFAC',
+                      }
+                }
+              >
+                <span>{notice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  className="min-h-[44px] px-2 underline cursor-pointer shrink-0"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1267,35 +1301,6 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
           </div>
         )}
 
-        {notice && (
-          <div
-            role="status"
-            className="rounded-xl border px-4 py-2.5 text-[13px] font-bold flex items-center justify-between gap-3"
-            style={
-              notice.kind === 'warn'
-                ? {
-                    backgroundColor: 'var(--color-kds-note-bg)',
-                    borderColor: 'var(--color-kds-note-border)',
-                    color: '#FDE68A',
-                  }
-                : {
-                    backgroundColor: 'var(--color-kds-success-subtle)',
-                    borderColor: 'var(--color-kds-success-bg)',
-                    color: '#86EFAC',
-                  }
-            }
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="min-h-[44px] px-2 underline cursor-pointer shrink-0"
-            >
-              Đóng
-            </button>
-          </div>
-        )}
-
         {initialLoading ? (
           <div
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4"
@@ -1341,6 +1346,7 @@ export function KdsBoard({ currentUser }: { currentUser: UserPublicDto }) {
                   isNew={newTicketKeys.has(key)}
                   busyKeys={busyKeys}
                   cooldownKeys={cooldownKeys}
+                  offline={Boolean(networkError)}
                   onAdvanceItems={handleAdvanceItems}
                 />
               );

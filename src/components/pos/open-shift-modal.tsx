@@ -469,7 +469,7 @@ export function OpenShiftModal({
                 setCashRaw('0');
                 setError(null);
               }}
-              className="min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold tabular-nums cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[13px] font-semibold tabular-nums cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--color-surface-subtle)',
                 borderColor: 'var(--color-border-strong)',
@@ -486,7 +486,7 @@ export function OpenShiftModal({
                   setCashRaw(String(amount));
                   setError(null);
                 }}
-                className="min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold tabular-nums cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] min-w-[44px] px-3 rounded-xl border text-[13px] font-semibold tabular-nums cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--color-surface-subtle)',
                   borderColor: 'var(--color-border-strong)',

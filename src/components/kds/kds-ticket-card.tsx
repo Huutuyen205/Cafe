@@ -23,6 +23,8 @@ interface KdsTicketCardProps {
   isNew: boolean;
   busyKeys: ReadonlySet<string>;
   cooldownKeys: ReadonlySet<string>;
+  /** Server unreachable: lock every action until the queue loads again (BUG-074). */
+  offline: boolean;
   onAdvanceItems: (
     ticketKey: string,
     kind: KdsAdvanceKind,
@@ -262,6 +264,7 @@ export const KdsTicketCard = memo(function KdsTicketCard({
   isNew,
   busyKeys,
   cooldownKeys,
+  offline,
   onAdvanceItems,
 }: KdsTicketCardProps) {
   const key = ticketKey(ticket);
@@ -360,7 +363,7 @@ export const KdsTicketCard = memo(function KdsTicketCard({
             <KdsItemRow
               key={item.id}
               item={item}
-              disabled={isTicketBusy || isTicketCooling || itemSubmitting || itemCooling}
+              disabled={offline || isTicketBusy || isTicketCooling || itemSubmitting || itemCooling}
               submitting={itemSubmitting}
               onAdvance={(itemId, nextStatus) =>
                 onAdvanceItems(key, 'item', [itemId], nextStatus, itemLockKey)
@@ -378,7 +381,7 @@ export const KdsTicketCard = memo(function KdsTicketCard({
         >
           <button
             type="button"
-            disabled={isTicketBusy || isTicketCooling || hasBusyItem || hasCoolingItem}
+            disabled={offline || isTicketBusy || isTicketCooling || hasBusyItem || hasCoolingItem}
             onClick={() =>
               onAdvanceItems(key, 'ticket', batchAction.itemIds, batchAction.nextStatus, ticketLockKey)
             }

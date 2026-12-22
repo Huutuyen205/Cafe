@@ -339,7 +339,7 @@ export function BlindCloseShiftModal({
                   đang mở.
                 </p>
                 <p>
-                  Các bàn này sẽ được chụp ảnh và bàn giao tự động sang ca sau; tiền thu khi khách
+                  Các bàn này sẽ được ghi lại và bàn giao tự động sang ca sau; tiền thu khi khách
                   trả sẽ tính vào ca thu tiền.
                 </p>
               </>

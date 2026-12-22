@@ -135,7 +135,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
               id="f-role"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as UserRoleType | '')}
-              className="min-h-[42px] min-w-[160px] rounded-xl border px-3 text-[13px]"
+              className="min-h-[44px] min-w-[160px] rounded-xl border px-3 text-[13px]"
               style={{ borderColor: 'var(--color-border-strong)' }}
             >
               <option value="">Tất cả vai trò</option>
@@ -154,7 +154,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
               id="f-status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as UserStatusType | '')}
-              className="min-h-[42px] min-w-[160px] rounded-xl border px-3 text-[13px]"
+              className="min-h-[44px] min-w-[160px] rounded-xl border px-3 text-[13px]"
               style={{ borderColor: 'var(--color-border-strong)' }}
             >
               <option value="">Tất cả</option>
@@ -176,7 +176,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="hidden md:table-header-group">
                 <tr
                   className="border-b text-[12px] font-bold uppercase"
                   style={{
@@ -213,12 +213,12 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
                     return (
                       <tr
                         key={u.id}
-                        className="border-b text-[13px]"
+                        className="grid grid-cols-2 gap-y-2 py-3 md:table-row md:py-0 border-b text-[13px]"
                         style={{ borderColor: 'var(--color-border-subtle)' }}
                       >
-                        <td className="px-4 py-3 font-bold">{u.fullName}</td>
-                        <td className="px-4 py-3 font-mono">{u.username}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 md:py-3 font-bold">{u.fullName}</td>
+                        <td className="px-4 md:py-3 font-mono text-right md:text-left break-all">{u.username}</td>
+                        <td className="px-4 md:py-3">
                           <span
                             className="rounded-full px-2.5 py-0.5 text-[12px] font-bold"
                             style={{
@@ -229,7 +229,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
                             {ROLE_LABELS[u.role]}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 md:py-3 text-right md:text-left">
                           <span
                             className="rounded-full px-2.5 py-0.5 text-[12px] font-bold"
                             style={{
@@ -246,20 +246,21 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
                             {STATUS_LABELS[u.status]}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 md:py-3 self-center">
+                          <span className="md:hidden font-semibold">PIN duyệt: </span>
                           {u.role === 'OWNER' || u.role === 'MANAGER'
                             ? u.hasApprovalPin
                               ? 'Đã cài PIN'
                               : 'Chưa cài PIN'
                             : 'Không áp dụng'}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 md:py-3">
                           <div className="flex justify-end gap-2">
                             {canPin && (
                               <button
                                 type="button"
                                 onClick={() => setPinUser(u)}
-                                className="min-h-[38px] px-3 rounded-lg border text-[12px] font-semibold cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] px-3 rounded-lg border text-[12px] font-semibold cursor-pointer"
                                 style={{ borderColor: 'var(--color-border-strong)' }}
                               >
                                 {u.hasApprovalPin ? 'Đổi PIN' : 'Đặt PIN'}
@@ -269,7 +270,7 @@ function AdminStaffContent({ currentUser }: { currentUser: UserPublicDto }) {
                               <button
                                 type="button"
                                 onClick={() => setEditingUser(u)}
-                                className="min-h-[38px] px-3 rounded-lg border text-[12px] font-semibold cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] px-3 rounded-lg border text-[12px] font-semibold cursor-pointer"
                                 style={{
                                   backgroundColor: 'var(--color-surface-subtle)',
                                   borderColor: 'var(--color-border-strong)',
