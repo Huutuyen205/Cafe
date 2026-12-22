@@ -42,6 +42,15 @@
   --color-kds-border-subtle: #3F342E;
   --color-kds-text-primary: #FAF6F0;
   --color-kds-text-secondary: #D6C8BE;
+  --color-kds-void-bg: #3B1214;
+  --color-kds-void-border: #EF4444;
+  --color-kds-note-bg: #332717;
+  --color-kds-note-border: #D97706;
+  --color-kds-accent-amber: #F59E0B;
+  --color-kds-success-bg: #15803D;
+  --color-kds-success-subtle: #133522;
+  --color-kds-warning-bg: #D97706;
+  --color-kds-danger-bg: #DC2626;
 
   --font-sans: "Be Vietnam Pro", Inter, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
@@ -68,6 +77,40 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes kds-void-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes kds-ticket-arrive {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+  }
+}
+
+.kds-void-pulse {
+  animation: kds-void-pulse 1.8s ease-in-out infinite;
+}
+
+.kds-ticket-arrive {
+  animation: kds-ticket-arrive 1.2s ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kds-void-pulse,
+  .kds-ticket-arrive {
+    animation: none !important;
+  }
 }
 
 .pos-receipt-print-root {

@@ -54,3 +54,9 @@ Antigravity kiểm T-030 đạt 6/6, không lượt nào trên 2 giây trong 400
 
 Codex kiểm lại vòng 2, BUG-045 đến 047 đều đạt và đã đóng. Claude chạy `node .local-db/check-nhanh.mjs` mã 0, đơn vị 81/81, tích hợp 86/86. Chưa thử tải nặng riêng cho thu tiền và duyệt PIN khi hết kết nối database, để ở UAT.
 T-031 giao Antigravity theo .local-db/T-031-spec.md. Antigravity là AI duy nhất sửa mã. Claude chỉ soạn thiết kế T-040.
+
+## T-031 lưu cục bộ ngày 23/12/2026
+
+Antigravity làm màn hình pha chế và nối sự kiện vào POS, sơ đồ bàn. Claude review, tìm BUG-048 đến 051, Antigravity sửa, Claude đọc lại và đóng 048, 050, 051. Claude vá thêm một khe hẹp của BUG-049 trong kds-board.tsx (luôn nghỉ 600 ms sau khi báo thành công, kể cả khi lần tải lại bị lần khác thay thế), nên Codex phải kiểm phần này trước khi đóng.
+Claude chạy `node .local-db/check-nhanh.mjs` sau lần sửa cuối: mã 0, đơn vị 99/99, tích hợp 86/86, build 32/32. Chưa thử lại trình duyệt sau miếng vá nhỏ này. Chưa thử: chờ 10 phút thật, loa thật, trình đọc màn hình thật.
+Claude là AI duy nhất sửa mã, đang làm T-040.

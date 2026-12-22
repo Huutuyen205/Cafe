@@ -9,6 +9,7 @@ import {
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { RoleGuard } from '@/components/auth/role-guard';
+import { useEventStream, type ServerEventName } from '@/components/events/use-event-stream';
 import type { PendingSubmission } from '@/modules/orders/pos-utils';
 import {
   countFloorStats,
@@ -27,6 +28,11 @@ import type { FloorDto, FloorTable } from '@/modules/floor/schemas';
 
 const FLOOR_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'CASHIER'];
 const POLL_INTERVAL_MS = 2000;
+const TABLES_SSE_EVENTS: readonly ServerEventName[] = [
+  'floor.changed',
+  'order.changed',
+  'shift.changed',
+];
 type StatusFilter = 'ALL' | 'EMPTY' | 'OCCUPIED';
 type AccessState =
   | { kind: 'ok' }
@@ -67,14 +73,20 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const verifyAbortRef = useRef<AbortController | null>(null);
   const pollIntervalRef = useRef<number | null>(null);
   const pollingBusyRef = useRef(false);
+  const sseFollowUpPendingRef = useRef(false);
   const accessRevokedRef = useRef(false);
   const mountedRef = useRef(true);
+  const notifySseHealthyRef = useRef<() => void>(() => {});
+  const closeSseRef = useRef<() => void>(() => {});
+  const runFollowUpPollRef = useRef<() => void>(() => {});
 
   const clearSensitiveAndStop = useCallback(() => {
     accessRevokedRef.current = true;
+    closeSseRef.current();
     loadSeqRef.current += 1;
     loadAbortRef.current?.abort();
     pollingBusyRef.current = false;
+    sseFollowUpPendingRef.current = false;
     if (pollIntervalRef.current !== null) {
       window.clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -126,6 +138,9 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const fetchFloor = useCallback(
     async (mode: 'initial' | 'manual' | 'poll') => {
       if (accessRevokedRef.current) return;
+      if (mode === 'poll' && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       if (mode === 'poll' && pollingBusyRef.current) return;
       if (mode === 'poll' && typeof navigator !== 'undefined' && !navigator.onLine) {
         setNetworkError('Mất kết nối mạng — thông tin bàn có thể chưa phải mới nhất.');
@@ -176,6 +191,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
         const now = new Date();
         setLastUpdatedAt(now);
         setNowMs(now.getTime());
+        notifySseHealthyRef.current();
       } catch (err) {
         if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) return;
         if (err instanceof FloorFetchTimeoutError) {
@@ -191,11 +207,42 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
           pollingBusyRef.current = false;
           setInitialLoading(false);
           setRefreshing(false);
+          if (sseFollowUpPendingRef.current && !accessRevokedRef.current) {
+            sseFollowUpPendingRef.current = false;
+            runFollowUpPollRef.current();
+          }
         }
       }
     },
     [handleForbidden, handleUnauthorized],
   );
+
+  const handleSseEvent = useCallback(async () => {
+    if (accessRevokedRef.current) return;
+    if (pollingBusyRef.current) {
+      sseFollowUpPendingRef.current = true;
+      return;
+    }
+    await fetchFloor('poll');
+  }, [fetchFloor]);
+
+  const handleVisibilityRestore = useCallback(() => {
+    if (accessRevokedRef.current) return;
+    void fetchFloor('poll');
+  }, [fetchFloor]);
+
+  const sse = useEventStream({
+    enabled: accessState.kind === 'ok' && !loggingOut,
+    events: TABLES_SSE_EVENTS,
+    onEvent: handleSseEvent,
+    onVisibilityRestore: handleVisibilityRestore,
+  });
+
+  useEffect(() => {
+    notifySseHealthyRef.current = sse.notifyApiHealthy;
+    closeSseRef.current = sse.closeNow;
+    runFollowUpPollRef.current = () => void fetchFloor('poll');
+  }, [fetchFloor, sse.closeNow, sse.notifyApiHealthy]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -235,6 +282,7 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
   const executeLogoutNow = async () => {
     setLogoutError(null);
     setLoggingOut(true);
+    sse.closeNow();
     const result = await performSharedLogout();
     if (!result.ok) {
       setLogoutError(result.message);
@@ -465,10 +513,15 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                         backgroundColor: 'var(--color-status-danger-subtle)',
                         color: 'var(--color-status-danger-text)',
                       }
-                    : {
-                        backgroundColor: 'var(--color-status-warning-subtle)',
-                        color: 'var(--color-status-warning-text)',
-                      }
+                    : sse.status === 'open'
+                      ? {
+                          backgroundColor: 'var(--color-status-success-subtle)',
+                          color: 'var(--color-status-success-text)',
+                        }
+                      : {
+                          backgroundColor: 'var(--color-status-warning-subtle)',
+                          color: 'var(--color-status-warning-text)',
+                        }
                 }
               >
                 <span
@@ -477,14 +530,20 @@ function TablesContent({ currentUser }: { currentUser: UserPublicDto }) {
                   style={{
                     backgroundColor: networkError
                       ? 'var(--color-status-danger)'
-                      : 'var(--color-status-warning)',
+                      : sse.status === 'open'
+                        ? 'var(--color-status-success)'
+                        : 'var(--color-status-warning)',
                   }}
                 />
                 {networkError
                   ? 'Mất kết nối'
-                  : lastUpdatedAt
-                    ? `Tự cập nhật 2s · ${formatTimeVn(lastUpdatedAt)}`
-                    : 'Tự cập nhật 2s'}
+                  : sse.status === 'open'
+                    ? lastUpdatedAt
+                      ? `Trực tuyến · dự phòng 2s · ${formatTimeVn(lastUpdatedAt)}`
+                      : 'Trực tuyến · dự phòng 2s'
+                    : lastUpdatedAt
+                      ? `Đồng bộ 2s · ${formatTimeVn(lastUpdatedAt)}`
+                      : 'Đồng bộ 2s'}
               </span>
             </div>
           </div>

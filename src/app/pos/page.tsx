@@ -9,6 +9,7 @@ import {
 } from '@/components/auth/logout-utils';
 import { LogoutWarningModal } from '@/components/auth/logout-warning-modal';
 import { RoleGuard } from '@/components/auth/role-guard';
+import { useEventStream, type ServerEventName } from '@/components/events/use-event-stream';
 import {
   FLOOR_FETCH_TIMEOUT_MS,
   FloorFetchTimeoutError,
@@ -103,6 +104,12 @@ import type { StoreDto } from '@/modules/store/schemas';
 
 const POS_ROLES: readonly UserRoleType[] = ['OWNER', 'MANAGER', 'CASHIER'];
 const POLL_INTERVAL_MS = 2000;
+const POS_SSE_EVENTS: readonly ServerEventName[] = [
+  'catalog.changed',
+  'floor.changed',
+  'order.changed',
+  'shift.changed',
+];
 const WRITE_TIMEOUT_MS = 15000;
 
 type AccessState =
@@ -266,6 +273,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
   const mountedRef = useRef(true);
   const accessRevokedRef = useRef(false);
   const pollingBusyRef = useRef(false);
+  const sseFollowUpPendingRef = useRef(false);
+  const notifySseHealthyRef = useRef<() => void>(() => {});
+  const closeSseRef = useRef<() => void>(() => {});
+  const runFollowUpPollRef = useRef<() => void>(() => {});
   const loadSeqRef = useRef(0);
   const contextEpochRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -536,12 +547,22 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     tableId,
   ]);
 
-  const stopPollingAndHideInMemoryData = useCallback(() => {
-    accessRevokedRef.current = true;
+  const cancelActiveLoad = useCallback((clearFollowUp = false) => {
     loadSeqRef.current += 1;
     loadAbortRef.current?.abort();
-    reserveAbortRef.current?.abort();
+    loadAbortRef.current = null;
     pollingBusyRef.current = false;
+    if (clearFollowUp) {
+      sseFollowUpPendingRef.current = false;
+    }
+    setRefreshing(false);
+  }, []);
+
+  const stopPollingAndHideInMemoryData = useCallback(() => {
+    accessRevokedRef.current = true;
+    closeSseRef.current();
+    cancelActiveLoad(true);
+    reserveAbortRef.current?.abort();
     if (pollIntervalRef.current !== null) {
       window.clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -562,9 +583,8 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     editActionsRef.current?.closeAllEditModals();
     setMobileCartOpen(false);
     setInitialLoading(false);
-    setRefreshing(false);
     setNetworkError(null);
-  }, []);
+  }, [cancelActiveLoad]);
 
   const verifyAccessAfterForbidden = useCallback(async () => {
     verifyAbortRef.current?.abort();
@@ -655,6 +675,9 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
       options?: { explicitOrderId?: string | null; initialRequestedTableId?: string | null },
     ) => {
       if (accessRevokedRef.current) return;
+      if (mode === 'poll' && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       if (mode === 'poll' && pollingBusyRef.current) return;
       if (mode === 'poll' && typeof navigator !== 'undefined' && !navigator.onLine) {
         setNetworkError('Mất kết nối mạng — giỏ hàng vẫn được giữ nguyên.');
@@ -891,6 +914,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         setNetworkError(anyErr);
         if (!anyErr) {
           setLastUpdatedAt(new Date());
+          notifySseHealthyRef.current();
         }
       } catch (err) {
         if (!mountedRef.current || accessRevokedRef.current || seq !== loadSeqRef.current) return;
@@ -917,6 +941,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
           pollingBusyRef.current = false;
           setInitialLoading(false);
           setRefreshing(false);
+          if (sseFollowUpPendingRef.current && !accessRevokedRef.current) {
+            sseFollowUpPendingRef.current = false;
+            runFollowUpPollRef.current();
+          }
         }
       }
     },
@@ -1112,6 +1140,33 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     paramOrderId,
     paramTableId,
   ]);
+
+  const handlePosSseEvent = useCallback(async () => {
+    if (accessRevokedRef.current) return;
+    if (pollingBusyRef.current) {
+      sseFollowUpPendingRef.current = true;
+      return;
+    }
+    await loadPosData('poll');
+  }, [loadPosData]);
+
+  const handlePosVisibilityRestore = useCallback(() => {
+    if (accessRevokedRef.current) return;
+    void loadPosData('poll');
+  }, [loadPosData]);
+
+  const sse = useEventStream({
+    enabled: accessState.kind === 'ok' && !loggingOut,
+    events: POS_SSE_EVENTS,
+    onEvent: handlePosSseEvent,
+    onVisibilityRestore: handlePosVisibilityRestore,
+  });
+
+  useEffect(() => {
+    notifySseHealthyRef.current = sse.notifyApiHealthy;
+    closeSseRef.current = sse.closeNow;
+    runFollowUpPollRef.current = () => void loadPosData('poll');
+  }, [loadPosData, sse.closeNow, sse.notifyApiHealthy]);
 
   // 2-second polling & online/offline listeners (HOP-DONG-API §6.3.10)
   useEffect(() => {
@@ -1690,10 +1745,10 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
         return;
       }
 
-      // Rule 8: abort any in-flight poll GET and advance epoch/seq so stale GETs cannot overwrite this write
+      // Rule 8 + BUG-048: abort any in-flight poll GET, advance epoch/seq, and release pollingBusyRef
+      // so failed writes that do not reload cannot permanently wedge polling/SSE.
       contextEpochRef.current += 1;
-      loadSeqRef.current += 1;
-      loadAbortRef.current?.abort();
+      cancelActiveLoad(true);
 
       pendingSubmissionRef.current = inFlight;
       setPendingSubmission(inFlight);
@@ -1872,7 +1927,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
 
         // SUCCESS — always use server's numbers & clear draft/lock
         contextEpochRef.current += 1;
-        loadSeqRef.current += 1;
+        cancelActiveLoad(true);
         pendingSubmissionRef.current = null;
         setPendingSubmission(null);
         abortAndResetReserveCode();
@@ -2048,6 +2103,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     },
     [
       abortAndResetReserveCode,
+      cancelActiveLoad,
       currentUser.id,
       handleForbidden,
       handleUnauthorized,
@@ -2318,6 +2374,7 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
     if (loggingOut || submitting) return;
     setLogoutError(null);
     setLoggingOut(true);
+    sse.closeNow();
     const result = await performSharedLogout();
     if (!result.ok) {
       setLogoutError(result.message);
@@ -2626,10 +2683,15 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                         backgroundColor: 'var(--color-status-danger-subtle)',
                         color: 'var(--color-status-danger-text)',
                       }
-                    : {
-                        backgroundColor: 'var(--color-status-warning-subtle)',
-                        color: 'var(--color-status-warning-text)',
-                      }
+                    : sse.status === 'open'
+                      ? {
+                          backgroundColor: 'var(--color-status-success-subtle)',
+                          color: 'var(--color-status-success-text)',
+                        }
+                      : {
+                          backgroundColor: 'var(--color-status-warning-subtle)',
+                          color: 'var(--color-status-warning-text)',
+                        }
                 }
               >
                 <span
@@ -2638,14 +2700,20 @@ function PosWorkspace({ currentUser }: { currentUser: UserPublicDto }) {
                   style={{
                     backgroundColor: networkError
                       ? 'var(--color-status-danger)'
-                      : 'var(--color-status-warning)',
+                      : sse.status === 'open'
+                        ? 'var(--color-status-success)'
+                        : 'var(--color-status-warning)',
                   }}
                 />
                 {networkError
                   ? 'Mất kết nối'
-                  : lastUpdatedAt
-                    ? `Đồng bộ 2s · ${formatTimeVn(lastUpdatedAt)}`
-                    : 'Đồng bộ 2s'}
+                  : sse.status === 'open'
+                    ? lastUpdatedAt
+                      ? `Trực tuyến · dự phòng 2s · ${formatTimeVn(lastUpdatedAt)}`
+                      : 'Trực tuyến · dự phòng 2s'
+                    : lastUpdatedAt
+                      ? `Đồng bộ 2s · ${formatTimeVn(lastUpdatedAt)}`
+                      : 'Đồng bộ 2s'}
               </span>
               {networkError && (
                 <span
