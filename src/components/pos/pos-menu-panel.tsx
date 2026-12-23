@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { ProductImage } from '@/components/catalog/product-image';
 import type { CatalogDto, ItemDto } from '@/modules/catalog/schemas';
 import {
   formatVnd,
@@ -162,12 +163,27 @@ export function PosMenuPanel({
             {Array.from({ length: 12 }, (_, idx) => (
               <div
                 key={idx}
-                className="h-[104px] rounded-2xl border animate-pulse"
+                className="rounded-2xl border overflow-hidden animate-pulse"
                 style={{
-                  backgroundColor: 'var(--color-surface-subtle)',
+                  backgroundColor: 'var(--color-surface-card)',
                   borderColor: 'var(--color-border-subtle)',
                 }}
-              />
+              >
+                <div
+                  className="w-full aspect-[16/10]"
+                  style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                />
+                <div className="p-3 space-y-2">
+                  <div
+                    className="h-4 w-3/4 rounded-md"
+                    style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                  />
+                  <div
+                    className="h-3.5 w-1/2 rounded-md"
+                    style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                  />
+                </div>
+              </div>
             ))}
           </div>
         ) : visibleItems.length === 0 ? (
@@ -209,7 +225,7 @@ export function PosMenuPanel({
                   type="button"
                   disabled={isDisabled}
                   onClick={() => onSelectItem(item)}
-                  className="min-h-[102px] rounded-2xl border p-3 text-left flex flex-col justify-between gap-2 transition-shadow hover:shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                  className="rounded-2xl border overflow-hidden text-left flex flex-col justify-between transition-shadow hover:shadow-sm cursor-pointer disabled:cursor-not-allowed"
                   style={
                     outOfStock
                       ? {
@@ -224,42 +240,58 @@ export function PosMenuPanel({
                         }
                   }
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-start justify-between gap-1.5">
-                      <span className="text-[15px] font-bold leading-snug line-clamp-2">
+                  <div
+                    className="relative w-full aspect-[16/10] shrink-0 overflow-hidden border-b"
+                    style={{ borderColor: 'var(--color-border-subtle)' }}
+                  >
+                    <ProductImage
+                      src={item.imageUrl}
+                      alt={item.name}
+                      muted={outOfStock}
+                      className="h-full w-full"
+                    />
+                    {outOfStock && (
+                      <span
+                        className="absolute top-2 right-2 rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-xs"
+                        style={{
+                          backgroundColor: 'var(--color-status-danger-subtle)',
+                          borderColor: 'var(--color-status-danger)',
+                          color: 'var(--color-status-danger-text)',
+                        }}
+                      >
+                        Hết hàng
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-2 w-full min-w-0">
+                    <div className="space-y-0.5 min-w-0">
+                      <span className="block text-[14px] sm:text-[15px] font-bold leading-snug line-clamp-2 break-words">
                         {item.name}
                       </span>
-                      {outOfStock && (
+                      <div
+                        className="text-[11px] font-mono truncate"
+                        style={{ color: 'var(--color-text-muted)' }}
+                      >
+                        {item.code}
+                      </div>
+                    </div>
+
+                    <div className="flex items-end justify-between gap-1.5 min-w-0">
+                      <span className="text-[14px] sm:text-[15px] font-bold tabular-nums shrink-0">
+                        {formatVnd(item.basePrice)}
+                      </span>
+                      {!outOfStock && (
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0"
-                          style={{
-                            backgroundColor: 'var(--color-status-danger-subtle)',
-                            color: 'var(--color-status-danger-text)',
-                          }}
+                          className="text-[11px] font-semibold truncate"
+                          style={{ color: 'var(--color-brand-accent-text)' }}
                         >
-                          Hết hàng
+                          {activeSizes.length > 0
+                            ? `Chọn cỡ (${activeSizes.map((s) => s.name).join('/')})`
+                            : '+ 1 chạm'}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                      {item.code}
-                    </div>
-                  </div>
-
-                  <div className="flex items-end justify-between gap-1">
-                    <span className="text-[15px] font-bold tabular-nums">
-                      {formatVnd(item.basePrice)}
-                    </span>
-                    {!outOfStock && (
-                      <span
-                        className="text-[11px] font-semibold truncate"
-                        style={{ color: 'var(--color-brand-accent-text)' }}
-                      >
-                        {activeSizes.length > 0
-                          ? `Chọn cỡ (${activeSizes.map((s) => s.name).join('/')})`
-                          : '+ 1 chạm'}
-                      </span>
-                    )}
                   </div>
                 </button>
               );

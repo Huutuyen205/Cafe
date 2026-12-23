@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicMenuDto } from '@/modules/catalog/public-menu';
 import {
+  buildCurrentImageHeader, mapCatalogError, validateImageDimensions, validateSelectedImageFile,
+} from '@/components/catalog/catalog-utils';
+import {
   buildGuestDocumentTitle,
   calculateFinalSizePrice,
   filterPublicMenu,
@@ -169,5 +172,25 @@ describe('public-menu-utils', () => {
         toppings: [],
       }),
     ).toBeNull();
+  });
+
+  it('preserves the product photo through search and falls back for a non-image URL', () => {
+    const payload = structuredClone(sampleMenu);
+    const item = payload.categories[0]!.items[0]!;
+    item.imageUrl = 'https://fixture.supabase.co/storage/v1/object/public/menu-images/a.webp';
+    const parsed = parsePublicMenuPayload(payload)!;
+    expect(filterPublicMenu(parsed, 'ca phe sua').categories[0]!.items[0]!.imageUrl).toBe(item.imageUrl);
+    expect(buildCurrentImageHeader(item.imageUrl)).toBe(item.imageUrl);
+    item.imageUrl = 'data:text/html,invalid';
+    expect(parsePublicMenuPayload(payload)!.categories[0]!.items[0]!.imageUrl).toBeUndefined();
+    expect(buildCurrentImageHeader(undefined)).toBe('none');
+  });
+
+  it('validates image limits and keeps unrelated service errors distinct', () => {
+    expect(validateImageDimensions(5000, 4000)).toBeNull();
+    expect(validateImageDimensions(5001, 4000)).toBeTruthy();
+    expect(validateSelectedImageFile(new File(['x'], 'a.svg', { type: 'image/svg+xml' }))).toBeTruthy();
+    expect(validateSelectedImageFile(new File(['x'], 'a.png', { type: 'image/png' }))).toBeNull();
+    expect(mapCatalogError(503, null).code).not.toBe('IMAGE_STORAGE_UNAVAILABLE');
   });
 });

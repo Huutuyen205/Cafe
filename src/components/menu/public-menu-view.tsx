@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ProductImage } from '@/components/catalog/product-image';
 import type { PublicMenuDto } from '@/modules/catalog/public-menu';
 import {
   PUBLIC_MENU_POLL_INTERVAL_MS,
@@ -415,12 +416,31 @@ export function PublicMenuView() {
               {Array.from({ length: 6 }, (_, idx) => (
                 <div
                   key={idx}
-                  className="h-[112px] rounded-2xl border animate-pulse"
+                  className="rounded-2xl border p-3.5 sm:p-4 flex items-start gap-3.5 animate-pulse"
                   style={{
                     backgroundColor: 'var(--color-surface-card)',
                     borderColor: 'var(--color-border-subtle)',
                   }}
-                />
+                >
+                  <div
+                    className="w-[88px] h-[88px] sm:w-28 sm:h-28 rounded-xl shrink-0"
+                    style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                  />
+                  <div className="flex-1 min-w-0 space-y-2.5 py-1">
+                    <div
+                      className="h-5 w-3/4 rounded-lg"
+                      style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                    />
+                    <div
+                      className="h-4 w-1/2 rounded-lg"
+                      style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                    />
+                    <div
+                      className="h-7 w-28 rounded-xl"
+                      style={{ backgroundColor: 'var(--color-surface-subtle)' }}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
           </section>
@@ -554,7 +574,7 @@ export function PublicMenuView() {
                       return (
                         <article
                           key={item.id}
-                          className="rounded-2xl border p-4 flex flex-col justify-between gap-3"
+                          className="rounded-2xl border p-3.5 sm:p-4 flex items-start gap-3.5"
                           style={
                             outOfStock
                               ? {
@@ -567,91 +587,93 @@ export function PublicMenuView() {
                                 }
                           }
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <h3
-                              className="text-[16px] font-bold leading-snug break-words min-w-0"
-                              style={{
-                                color: outOfStock
-                                  ? 'var(--color-text-secondary)'
-                                  : 'var(--color-text-primary)',
-                              }}
-                            >
-                              {item.name}
-                            </h3>
+                          <ProductImage
+                            src={item.imageUrl}
+                            alt={item.name}
+                            muted={outOfStock}
+                            className="w-[88px] h-[88px] sm:w-28 sm:h-28 rounded-xl border border-[var(--color-border-subtle)]"
+                          />
 
-                            {outOfStock ? (
-                              <span
-                                className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[12px] font-bold shrink-0"
+                          <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5 min-h-[88px] sm:min-h-[112px]">
+                            <div className="flex items-start justify-between gap-2">
+                              <h3
+                                className="text-[16px] font-bold leading-snug break-words min-w-0"
                                 style={{
-                                  backgroundColor: 'var(--color-status-danger-subtle)',
-                                  borderColor: 'var(--color-status-danger)',
-                                  color: 'var(--color-status-danger-text)',
+                                  color: outOfStock
+                                    ? 'var(--color-text-secondary)'
+                                    : 'var(--color-text-primary)',
                                 }}
                               >
-                                Tạm hết
-                              </span>
-                            ) : (
-                              !hasSizes && (
-                                <span
-                                  className="text-[16px] font-bold tabular-nums shrink-0"
-                                  style={{ color: 'var(--color-brand-primary)' }}
-                                >
-                                  {formatMenuVnd(item.basePrice)}
-                                </span>
-                              )
-                            )}
-                          </div>
+                                {item.name}
+                              </h3>
 
-                          {hasSizes ? (
-                            <div className="flex flex-wrap gap-2">
-                              {item.sizes.map((size) => {
-                                const finalPrice = calculateFinalSizePrice(
-                                  item.basePrice,
-                                  size.extraPrice,
-                                );
-                                return (
-                                  <div
-                                    key={size.id}
-                                    className="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[13px]"
-                                    style={
-                                      outOfStock
-                                        ? {
-                                            backgroundColor: 'var(--color-surface-subtle)',
-                                            borderColor: 'var(--color-border-strong)',
-                                            color: 'var(--color-text-secondary)',
-                                          }
-                                        : {
-                                            backgroundColor: 'var(--color-bg-canvas)',
-                                            borderColor: 'var(--color-border-subtle)',
-                                            color: 'var(--color-text-primary)',
-                                          }
-                                    }
-                                  >
-                                    <span
-                                      className="font-semibold"
-                                      style={{ color: 'var(--color-text-secondary)' }}
-                                    >
-                                      {formatSizeLabel(size.name)}
-                                    </span>
-                                    <span className="font-bold tabular-nums">
-                                      {formatMenuVnd(finalPrice)}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            outOfStock && (
-                              <div className="flex items-center justify-between gap-2">
+                              {outOfStock && (
                                 <span
-                                  className="text-[15px] font-bold tabular-nums"
-                                  style={{ color: 'var(--color-text-secondary)' }}
+                                  className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0"
+                                  style={{
+                                    backgroundColor: 'var(--color-status-danger-subtle)',
+                                    borderColor: 'var(--color-status-danger)',
+                                    color: 'var(--color-status-danger-text)',
+                                  }}
+                                >
+                                  Tạm hết
+                                </span>
+                              )}
+                            </div>
+
+                            {hasSizes ? (
+                              <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                                {item.sizes.map((size) => {
+                                  const finalPrice = calculateFinalSizePrice(
+                                    item.basePrice,
+                                    size.extraPrice,
+                                  );
+                                  return (
+                                    <div
+                                      key={size.id}
+                                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[13px]"
+                                      style={
+                                        outOfStock
+                                          ? {
+                                              backgroundColor: 'var(--color-surface-subtle)',
+                                              borderColor: 'var(--color-border-strong)',
+                                              color: 'var(--color-text-secondary)',
+                                            }
+                                          : {
+                                              backgroundColor: 'var(--color-bg-canvas)',
+                                              borderColor: 'var(--color-border-subtle)',
+                                              color: 'var(--color-text-primary)',
+                                            }
+                                      }
+                                    >
+                                      <span
+                                        className="font-semibold"
+                                        style={{ color: 'var(--color-text-secondary)' }}
+                                      >
+                                        {formatSizeLabel(size.name)}
+                                      </span>
+                                      <span className="font-bold tabular-nums">
+                                        {formatMenuVnd(finalPrice)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div>
+                                <span
+                                  className="text-[16px] font-bold tabular-nums"
+                                  style={{
+                                    color: outOfStock
+                                      ? 'var(--color-text-secondary)'
+                                      : 'var(--color-brand-primary)',
+                                  }}
                                 >
                                   {formatMenuVnd(item.basePrice)}
                                 </span>
                               </div>
-                            )
-                          )}
+                            )}
+                          </div>
                         </article>
                       );
                     })}

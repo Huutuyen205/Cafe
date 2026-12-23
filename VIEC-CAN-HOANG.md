@@ -14,3 +14,4 @@
 | 10 | Nếu từng dùng seed cũ ngoài máy thử, thay thông tin đăng nhập và PIN liên quan | Lịch sử Git có giá trị mặc định cũ, chưa xác minh đã sử dụng ở đâu | Không truy cập hệ thống ngoài workspace hoặc sửa lịch sử Git |
 | 11 | Chọn gói Supabase, Vercel, và máy chạy sao lưu hằng ngày | Dịch vụ trả phí và thiết bị của quán | Hoàng đã triển khai Vercel, chưa xác nhận lịch sao lưu, xem docs/phat-hanh/TRIEN-KHAI.md |
 | 12 | T-070 và BUG-085 cần môi trường thử tách biệt | Supabase đã có dữ liệu bán hàng | Chỉ kiểm đọc, chưa tạo đơn thử hoặc ghi khoản thu |
+| 13 | Bật ảnh món khi phát hành T-073 và T-074 | Cần cấu hình Supabase Storage và quyền triển khai | Áp dụng migration trước khi cập nhật web, tạo bucket công khai menu-images và đặt SUPABASE_URL, SUPABASE_SECRET_KEY ở máy chủ theo TRIEN-KHAI.md |

@@ -225,6 +225,13 @@ Quản lý có thể mở nhanh mọi khu vực từ thanh trên cùng của **Q
 
 ### A. Việc hằng ngày theo thứ tự
 
+#### Quản lý ảnh món
+
+1. Trong **Thực đơn → Món uống & Bánh**, tìm món đã lưu rồi chọn **Ảnh**.
+2. Chọn ảnh tĩnh JPEG, PNG hoặc WebP, tối đa 4 MB và 20 triệu điểm ảnh. Đặt món ở giữa ảnh để trông rõ ở các khung hình khác nhau. Chỉ tải ảnh được phép công khai.
+3. Xem trước rồi bấm **Xác nhận tải ảnh lên** hoặc **Xác nhận thay ảnh**. Muốn bỏ ảnh, chọn **Gỡ ảnh** và xác nhận. Gỡ ảnh vẫn giữ món và giá bán.
+4. Kiểm tra ảnh ở quầy và trang khách `/menu`. Trang khách đang mở tự làm mới sau khoảng 30 giây. Hình tách cà phê thay cho ảnh chưa có hoặc không tải được. Nếu mạng gián đoạn, hãy tải lại thực đơn và kiểm tra ảnh hiện tại trước khi thử lại.
+
 #### Bước 1: Kiểm tra thực đơn và khu vực bàn trước giờ mở cửa
 
 - Vào tab **Thực đơn** (*Quản trị thực đơn*): xem 3 mục **Món uống & Bánh**, **Danh mục**, **Topping**.

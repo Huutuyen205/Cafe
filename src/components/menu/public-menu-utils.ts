@@ -154,6 +154,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isSafeImageUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url) || url.startsWith('/');
+}
+
 /**
  * Validate and normalize payload from GET /api/v1/public/menu so unexpected responses
  * cleanly fall into the error state instead of throwing during render.
@@ -189,6 +193,15 @@ export function parsePublicMenuPayload(data: unknown): PublicMenuDto | null {
       ) {
         return null;
       }
+      if (item.imageUrl !== undefined && typeof item.imageUrl !== 'string') {
+        return null;
+      }
+      const trimmedImageUrl =
+        typeof item.imageUrl === 'string' ? item.imageUrl.trim() : '';
+      const validImageUrl =
+        trimmedImageUrl.length > 0 && isSafeImageUrl(trimmedImageUrl)
+          ? trimmedImageUrl
+          : undefined;
       const sizes: PublicMenuSize[] = [];
       for (const size of item.sizes) {
         if (
@@ -209,6 +222,7 @@ export function parsePublicMenuPayload(data: unknown): PublicMenuDto | null {
       items.push({
         id: item.id,
         name: item.name,
+        ...(validImageUrl ? { imageUrl: validImageUrl } : {}),
         basePrice: item.basePrice,
         available: item.available,
         sizes,

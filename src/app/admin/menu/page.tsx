@@ -9,6 +9,8 @@ import {
   ItemModal,
   ModifierModal,
 } from '@/components/catalog/catalog-modals';
+import { ItemImageModal } from '@/components/catalog/item-image-modal';
+import { ProductImage } from '@/components/catalog/product-image';
 import {
   CATEGORY_STATUS_LABELS,
   ITEM_STATUS_LABELS,
@@ -66,6 +68,10 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
   const [itemModal, setItemModal] = useState<{ open: boolean; editing: FlattenedItem | null }>({
     open: false,
     editing: null,
+  });
+  const [imageModal, setImageModal] = useState<{ open: boolean; item: FlattenedItem | null }>({
+    open: false,
+    item: null,
   });
   const [modifierModal, setModifierModal] = useState<{ open: boolean; editing: ModifierDto | null }>({
     open: false,
@@ -137,6 +143,7 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
       const freshItem = flattenCatalogItems(freshCatalog).find((item) => item.id === id) ?? null;
       if (freshItem) {
         setItemModal((prev) => (prev.open ? { open: true, editing: freshItem } : prev));
+        setImageModal((prev) => (prev.open ? { open: true, item: freshItem } : prev));
       }
       return freshItem;
     },
@@ -541,7 +548,25 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
                             style={{ borderColor: 'var(--color-border-subtle)' }}
                           >
                             <td className="px-4 py-3 font-mono font-bold">{item.code}</td>
-                            <td className="px-4 py-3 font-bold">{item.name}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-3 min-w-[180px]">
+                                <ProductImage
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  muted={item.status !== 'AVAILABLE'}
+                                  className="w-12 h-12 rounded-xl border border-[var(--color-border-subtle)]"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-bold break-words">{item.name}</div>
+                                  <div
+                                    className="text-[11px]"
+                                    style={{ color: 'var(--color-text-muted)' }}
+                                  >
+                                    {item.imageUrl ? 'Đã có ảnh' : 'Hình mặc định'}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
                             <td className="px-4 py-3">
                               <span>{item.categoryName}</span>
                               {item.categoryStatus === 'HIDDEN' && (
@@ -623,17 +648,40 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
                               )}
                             </td>
                             <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setItemModal({ open: true, editing: item })}
-                                className="min-h-[44px] px-3.5 rounded-xl border text-[13px] font-semibold cursor-pointer"
-                                style={{
-                                  backgroundColor: 'var(--color-surface-subtle)',
-                                  borderColor: 'var(--color-border-strong)',
-                                }}
-                              >
-                                Sửa
-                              </button>
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  aria-label={`Quản lý ảnh món ${item.name}`}
+                                  onClick={() => setImageModal({ open: true, item })}
+                                  className="min-h-[44px] px-3 rounded-xl border text-[13px] font-semibold cursor-pointer whitespace-nowrap"
+                                  style={
+                                    item.imageUrl
+                                      ? {
+                                          backgroundColor: 'var(--color-brand-accent-subtle)',
+                                          borderColor: 'var(--color-brand-accent)',
+                                          color: 'var(--color-brand-accent-text)',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--color-surface-card)',
+                                          borderColor: 'var(--color-border-strong)',
+                                          color: 'var(--color-text-primary)',
+                                        }
+                                  }
+                                >
+                                  Ảnh
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setItemModal({ open: true, editing: item })}
+                                  className="min-h-[44px] px-3.5 rounded-xl border text-[13px] font-semibold cursor-pointer whitespace-nowrap"
+                                  style={{
+                                    backgroundColor: 'var(--color-surface-subtle)',
+                                    borderColor: 'var(--color-border-strong)',
+                                  }}
+                                >
+                                  Sửa
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -658,23 +706,31 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
                         borderColor: 'var(--color-border-subtle)',
                       }}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-[12px] font-bold px-2 py-0.5 rounded-md bg-[var(--color-surface-subtle)]">
-                              {item.code}
-                            </span>
-                            <span
-                              className="text-[12px]"
-                              style={{ color: 'var(--color-text-secondary)' }}
-                            >
-                              {item.categoryName}
-                              {item.categoryStatus === 'HIDDEN' ? ' (Ẩn)' : ''}
-                            </span>
+                      <div className="flex items-start gap-3">
+                        <ProductImage
+                          src={item.imageUrl}
+                          alt={item.name}
+                          muted={item.status !== 'AVAILABLE'}
+                          className="w-16 h-16 rounded-xl border border-[var(--color-border-subtle)]"
+                        />
+                        <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-[12px] font-bold px-2 py-0.5 rounded-md bg-[var(--color-surface-subtle)]">
+                                {item.code}
+                              </span>
+                              <span
+                                className="text-[12px] truncate"
+                                style={{ color: 'var(--color-text-secondary)' }}
+                              >
+                                {item.categoryName}
+                                {item.categoryStatus === 'HIDDEN' ? ' (Ẩn)' : ''}
+                              </span>
+                            </div>
+                            <h2 className="mt-1 text-[16px] font-bold break-words">{item.name}</h2>
                           </div>
-                          <h2 className="mt-1 text-[16px] font-bold">{item.name}</h2>
+                          <ItemStatusBadge status={item.status} />
                         </div>
-                        <ItemStatusBadge status={item.status} />
                       </div>
 
                       <div>
@@ -707,13 +763,13 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         {item.status !== 'ARCHIVED' && (
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void toggleItemAvailability(item)}
-                            className="flex-1 min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer disabled:opacity-50"
+                            className="flex-1 min-w-[120px] min-h-[44px] px-3 rounded-xl border text-[13px] font-bold cursor-pointer disabled:opacity-50"
                             style={
                               item.status === 'AVAILABLE'
                                 ? {
@@ -737,8 +793,29 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
                         )}
                         <button
                           type="button"
+                          aria-label={`Quản lý ảnh món ${item.name}`}
+                          onClick={() => setImageModal({ open: true, item })}
+                          className="min-h-[44px] px-3.5 rounded-xl border text-[13px] font-bold cursor-pointer whitespace-nowrap"
+                          style={
+                            item.imageUrl
+                              ? {
+                                  backgroundColor: 'var(--color-brand-accent-subtle)',
+                                  borderColor: 'var(--color-brand-accent)',
+                                  color: 'var(--color-brand-accent-text)',
+                                }
+                              : {
+                                  backgroundColor: 'var(--color-surface-card)',
+                                  borderColor: 'var(--color-border-strong)',
+                                  color: 'var(--color-text-primary)',
+                                }
+                          }
+                        >
+                          Ảnh
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setItemModal({ open: true, editing: item })}
-                          className="min-h-[44px] px-4 rounded-xl border text-[13px] font-bold cursor-pointer"
+                          className="min-h-[44px] px-4 rounded-xl border text-[13px] font-bold cursor-pointer whitespace-nowrap"
                           style={{
                             backgroundColor: 'var(--color-surface-subtle)',
                             borderColor: 'var(--color-border-strong)',
@@ -1178,6 +1255,20 @@ function AdminMenuContent({ currentUser }: { currentUser: UserPublicDto }) {
           onReloadItem={reloadItemById}
           onSaved={async (msg) => {
             setItemModal({ open: false, editing: null });
+            await loadCatalog();
+            showToast('ok', msg);
+          }}
+        />
+      )}
+
+      {imageModal.open && imageModal.item && (
+        <ItemImageModal
+          item={imageModal.item}
+          onClose={() => setImageModal({ open: false, item: null })}
+          onUnauthorized={handleUnauthorized}
+          onReloadItem={reloadItemById}
+          onUpdated={async (msg) => {
+            setImageModal({ open: false, item: null });
             await loadCatalog();
             showToast('ok', msg);
           }}

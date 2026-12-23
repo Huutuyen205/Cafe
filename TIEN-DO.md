@@ -158,3 +158,7 @@ Hoàng báo đã tạo Supabase và triển khai https://cafe-black-two.vercel.a
 ## T-073 · Ảnh món
 
 Đã thêm migration cục bộ, API-61 và thông tin ảnh ở API-10, API-60. Claude đồng ý commit. Đơn vị 138/138, tích hợp 120/120, kiểm thử HTTP với kho mô phỏng đạt. Còn thử trình duyệt T-074. Chưa áp dụng thay đổi lên Supabase và Vercel. Xem docs/ban-giao/T-073-ket-qua.md.
+
+## T-074 · Ảnh trong quản trị, trang khách và POS
+
+Đã kiểm tra chéo và thử tải PNG, thay JPEG, gỡ ảnh, từ chối SVG và ảnh trên 4 MiB trên máy thử. Màn hình 390px và 1280px không tràn ngang. Tổng 140/140 bài đơn vị, 120/120 bài tích hợp, lint và build 41/41. Xem phiếu T-074. Chờ G3 cho ảnh món. Trước khi đưa lên Vercel cần migration mới, bucket menu-images và hai biến cấu hình máy chủ. Không dùng ảnh mẫu làm ảnh thật cho quán.

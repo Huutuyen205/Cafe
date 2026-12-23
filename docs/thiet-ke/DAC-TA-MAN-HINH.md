@@ -691,6 +691,10 @@ Mọi màn hình đều ưu tiên hiển thị `error.message` tiếng Việt t�
 
 ---
 
+### Ảnh món trên SCR-06, SCR-03 và SCR-11 (E05-REQ-04)
+
+Ở SCR-06, chủ quán và quản lý dùng nút **Ảnh** của món đã lưu. Xem trước rồi xác nhận thêm, thay hoặc gỡ. Khi ảnh đã đổi ở phiên khác, tải bản mới trước khi sửa tiếp. Khi chưa rõ kết quả vì mất kết nối, tải lại để đối chiếu. Ở quầy và trang khách, dùng khung ảnh cố định, cắt vừa khung, tải khi cần và hiện hình minh họa nếu thiếu tệp hoặc không tải được. Vẫn đọc được tên, giá và nhãn tạm hết.
+
 ### SCR-11: Thực đơn cho khách vãng lai (`/menu`)
 
 - **Phục vụ:** `E05-REQ-01..03`, `OQ-7`, `API-60`.

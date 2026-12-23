@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ProductImage } from '@/components/catalog/product-image';
 import type { ItemDto, ModifierDto } from '@/modules/catalog/schemas';
 import {
   MAX_LINE_QUANTITY,
@@ -169,11 +170,19 @@ export function ItemConfigModal({
           className="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--color-border-subtle)' }}
         >
-          <div className="min-w-0">
-            <h2 className="text-[18px] font-bold truncate">{item.name}</h2>
-            <p className="text-[12px] tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
-              <span className="font-mono">{item.code}</span> · Giá gốc {formatVnd(item.basePrice)}
-            </p>
+          <div className="flex items-center gap-3 min-w-0">
+            <ProductImage
+              src={item.imageUrl}
+              alt={item.name}
+              loading="eager"
+              className="w-12 h-12 rounded-xl border border-[var(--color-border-subtle)]"
+            />
+            <div className="min-w-0">
+              <h2 className="text-[18px] font-bold truncate">{item.name}</h2>
+              <p className="text-[12px] tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+                <span className="font-mono">{item.code}</span> · Giá gốc {formatVnd(item.basePrice)}
+              </p>
+            </div>
           </div>
           <button
             type="button"
