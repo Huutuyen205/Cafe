@@ -103,6 +103,12 @@ Phiếu ra khỏi hàng đợi khi mọi món `DONE` hoặc `VOIDED`; riêng mó
 | API-57 | `GET /reports/voids?from&to` | O M | Đơn hủy và món hủy lẻ: mã, bàn, giá trị, lý do, người hủy, người duyệt, giờ |
 | API-58 | `GET /audit-logs?from&to&action&page` | O M | Phân trang, chỉ đọc |
 
+### Khách vãng lai
+
+| Mã | API | Quyền | Ghi chú |
+|---|---|---|---|
+| API-60 | `GET /public/menu` | Không cần đăng nhập | `{ store: { name, address }, categories: [{ id, name, items: [{ id, name, basePrice, available, sizes: [{ id, name, extraPrice }] }] }], toppings: [{ id, name, price, available }] }`. Dùng chung kết quả 5 giây để nhiều khách không làm chậm quầy bán. Màn hình: SCR-11 `/menu` |
+
 ## 5. Màn hình
 
 | Mã | Đường dẫn | Mã | Đường dẫn |

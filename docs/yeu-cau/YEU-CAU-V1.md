@@ -113,6 +113,16 @@ E01-REQ-01 đến 12: xem [epic 1](../../_bmad-output/initiative-cafe-pos/ticket
 | E04-REQ-06 | Món bán chạy, đơn hủy | Đơn hủy có lý do, người hủy, người duyệt |
 | E04-REQ-07 | Xem AuditLog | Chỉ đọc, phân trang; CASHIER và BARISTA bị 403 |
 
+### E05: Khách vãng lai (Hoàng yêu cầu ngày 23/12/2026)
+
+| Mã | Yêu cầu | Tiêu chí nghiệm thu |
+|---|---|---|
+| E05-REQ-01 | Khách xem thực đơn không cần đăng nhập | Thấy tên quán, danh mục, món, giá theo cỡ, topping. Không thấy mã món, đơn, tài khoản ngân hàng hay dữ liệu nội bộ |
+| E05-REQ-02 | Khách biết món nào đang hết | Món hoặc topping hết ghi rõ "Tạm hết". Báo hết ở quầy thì trang khách đổi trong 40 giây |
+| E05-REQ-03 | Dùng tốt trên điện thoại | Từ 360px không tràn ngang, nút tối thiểu 44px, có trạng thái đang tải, lỗi mạng và thử lại |
+
+Bản này chỉ xem, khách gọi món với nhân viên. Khách tự gọi món đang ở giai đoạn 2 của PRD, xem OQ-7.
+
 ## 5. Yêu cầu phi chức năng
 
 | Mã | Yêu cầu | Cách kiểm |
@@ -140,6 +150,7 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | E03-REQ-01..07 | BR-16 | SCR-05 | API-13, 40..43 | TC-029..036 | T-030 đã thử API, hai tiến trình và đo 400 lượt đều dưới 2 giây. T-031 đã thử màn hình ở 1024×768, 1280px và 390px. Chưa chờ đủ 10 phút thật |
 | E04-REQ-01..04 | BR-03, 13..15 | SCR-09 | API-50..54 | TC-037..042 | T-040 API và T-041 màn hình đã xong, đã thử trên trình duyệt. Chờ UAT |
 | E04-REQ-05..07 | BR-21 | SCR-10 | API-55..58 | TC-043..045 | T-040 API và T-041 màn hình đã xong, đã thử trên trình duyệt. Chờ UAT |
+| E05-REQ-01..02 | OQ-7 | SCR-11 | API-60 | public-menu.test.ts | Kiểm tra trường công khai, báo hết, dùng chung kết quả và phục hồi sau lỗi |
 
 ## 7. Open Question
 
@@ -149,3 +160,4 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | OQ-4 | Có cần hoàn tiền đơn đã thu không? | Phải xử lý ngoài hệ thống | Chưa có ở V1 |
 | OQ-5 | Tên quán, địa chỉ, tài khoản ngân hàng? | Hóa đơn, VietQR chưa dùng thật được | Lấy từ biến môi trường, bản thử dùng dữ liệu giả |
 | OQ-6 | Có rút / nộp tiền két giữa ca không? | Chênh lệch chốt ca sai | Chưa có ở V1, ghi vào giải trình |
+| OQ-7 | Khách vãng lai chỉ xem thực đơn hay tự gọi món? | Tự gọi món cần sửa database, quy tắc duyệt đơn, chống đơn phá | Chỉ xem thực đơn |

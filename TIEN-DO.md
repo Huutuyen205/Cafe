@@ -128,3 +128,7 @@ Hết việc trong TASKS.md. Dừng ở G5, chờ Hoàng chốt G4 rồi G5. Ch�
 Hoàng chuyển vai trò trưởng nhóm cho Codex theo DEC-045. Tiếp nhận các thay đổi chưa commit của Claude và Antigravity cho BUG-085 và T-071, T-072. T-070 bị chặn vì cần Supabase. Chỉ chạy PostgreSQL trong workspace. G4 và G5 vẫn chờ Hoàng.
 
 Hoàng chốt đội hai thành viên theo DEC-047. Codex điều phối và làm backend, Antigravity làm frontend và thử trình duyệt. Hai bên review chéo. Đã dừng lượt Claude chờ tự chạy lại.
+
+## T-071 · Thực đơn công khai
+
+Codex và Antigravity đã kiểm tra chéo API-60, đóng BUG-086 và BUG-087. Giới hạn truy vấn chỉ áp dụng cho thực đơn khách. Đạt 138/138 bài đơn vị, 117/117 bài tích hợp nhưng lệnh thoát 1 khi tắt PostgreSQL quá 60 giây. Nhật ký xác nhận cụm đã dừng. Chạy nhóm liên quan 17/17 mã 0, có cảnh báo Vitest đóng tiến trình chậm. Lint và build 41/41 mã 0. Xem docs/ban-giao/T-071-review-codex.md.

@@ -25,9 +25,9 @@ function itemDto({ sizeOptionMenuItemIdRows: sizes, ...item }: Prisma.MenuItemGe
   return { ...item, sizes, priceVersion };
 }
 
-export async function catalog(all: boolean): Promise<CatalogDto> {
+export async function catalog(all: boolean, limitMs = 0): Promise<CatalogDto> {
   const db = getDb();
-  const [groups, modifiers] = await db.$transaction([
+  const queries = [
     db.category.findMany({
       where: all ? {} : { status: 'ACTIVE' },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -40,7 +40,15 @@ export async function catalog(all: boolean): Promise<CatalogDto> {
       },
     }),
     db.modifier.findMany({ select: modifierFields, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
-  ], { isolationLevel: 'RepeatableRead' });
+  ] as const;
+  // Explicit zero disables PostgreSQL's timeout. Leave staff sessions untouched.
+  const options = { isolationLevel: 'RepeatableRead' } as const;
+  const [groups, modifiers] = limitMs > 0
+    ? await db.$transaction([
+      db.$executeRaw`SELECT set_config('statement_timeout', ${String(limitMs)}, true)`,
+      ...queries,
+    ], options).then(([, categories, toppings]) => [categories, toppings] as const)
+    : await db.$transaction([...queries], options);
   return { categories: groups.map(({ menuItemCategoryIdRows, ...group }) =>
     ({ ...group, items: menuItemCategoryIdRows.map(itemDto) })), modifiers };
 }
