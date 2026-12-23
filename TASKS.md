@@ -29,4 +29,4 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-062 | | Hướng dẫn sử dụng theo actor | Antigravity | Claude | | T-050 | Xong |
 | T-070 | Tất cả | Tạo bảng và kiểm toàn bộ tính năng trên Supabase thử nghiệm | Codex tiếp nhận | Antigravity | Codex | T-061 | Bị chặn |
 | T-071 | E05-REQ-01..02 | Khách vãng lai: API thực đơn công khai | Claude, Codex | Codex, Antigravity | Antigravity, Codex | T-011 | Xong |
-| T-072 | E05-REQ-01..03 | Khách vãng lai: màn hình thực đơn | Antigravity | Codex | Antigravity, Codex | T-071 | Chờ test |
+| T-072 | E05-REQ-01..03 | Khách vãng lai: màn hình thực đơn | Antigravity | Codex | Antigravity, Codex | T-071 | Xong |

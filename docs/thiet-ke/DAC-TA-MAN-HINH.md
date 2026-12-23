@@ -16,7 +16,7 @@
 ### 1.1 Bảng màu (dùng đúng biến CSS trong `src/app/globals.css`)
 
 Hệ thống dùng **2 chế độ giao diện tách biệt**:
-- **Chế độ sáng (Nâu cà phê – Kem ấm):** dùng cho Đăng nhập, Sơ đồ bàn, Quầy POS, Quản lý ca và toàn bộ khu Quản trị (`SCR-01..03`, `SCR-06..10`).
+- **Chế độ sáng (Nâu cà phê – Kem ấm):** dùng cho Đăng nhập, Sơ đồ bàn, Quầy POS, Quản lý ca, Thực đơn khách vãng lai và toàn bộ khu Quản trị (`SCR-01..03`, `SCR-06..11`).
 - **Chế độ tối tương phản cao (WCAG AAA):** dùng riêng cho màn hình Pha chế KDS (`SCR-05`) để dễ đọc dưới ánh đèn quầy bar.
 - **Chế độ in nhiệt đơn sắc:** dùng riêng cho hóa đơn 80mm (`SCR-04`), nền trắng `#FFFFFF`, chữ đen `#000000`.
 
@@ -130,6 +130,7 @@ Hệ thống dùng **2 chế độ giao diện tách biệt**:
 | Màn hình | Đường dẫn | OWNER | MANAGER | CASHIER | BARISTA |
 |---|---|:---:|:---:|:---:|:---:|
 | Đăng nhập | `/login` | Công khai | Công khai | Công khai | Công khai |
+| Thực đơn khách vãng lai | `/menu` | Công khai (không cần đăng nhập) | Công khai | Công khai | Công khai |
 | Sơ đồ bàn | `/tables` | Có | Có | Có | Ẩn & chặn |
 | Quầy bán hàng POS | `/pos` | Có | Có | Có | Ẩn & chặn |
 | Quầy pha chế KDS | `/kds` | Có | Có | Ẩn & chặn | **Chỉ màn này** |
@@ -188,6 +189,7 @@ Mọi màn hình đều ưu tiên hiển thị `error.message` tiếng Việt t�
   3. Ô `"Tên đăng nhập"` (`min-h-[46px]`, `autoComplete="username"`, tự chuẩn hóa chữ thường khi gửi).
   4. Ô `"Mật khẩu"` (`min-h-[46px]`, `type="password"`, có nút ẩn/hiện mật khẩu `44×44px`).
   5. Nút chính `"Đăng nhập"` (`w-full min-h-[48px]`).
+  6. Liên kết nhỏ `"Xem thực đơn"` (`min-h-[44px]`) ở chân thẻ dẫn tới `/menu` cho khách vãng lai.
 - **Thao tác và API gọi:**
 
 | Thao tác | API | Đầu vào chính | Kết quả trên UI |
@@ -689,6 +691,45 @@ Mọi màn hình đều ưu tiên hiển thị `error.message` tiếng Việt t�
 
 ---
 
+### SCR-11: Thực đơn cho khách vãng lai (`/menu`)
+
+- **Phục vụ:** `E05-REQ-01..03`, `OQ-7`, `API-60`.
+- **Ai dùng:** Khách vãng lai (công khai, không cần đăng nhập). Chỉ xem thực đơn, gọi món trực tiếp với nhân viên quán; **không có liên kết nào dẫn vào khu nhân viên** (`/login`, `/pos`, `/tables`, `/kds`, `/shift`, `/admin/*`).
+- **Tiêu đề trang riêng cho khách:** Mặc định `"Thực đơn quán"`, cập nhật thành `"[Tên quán] — Thực đơn"` khi tải xong tên quán không rỗng (không hiện tiêu đề nội bộ POS & KDS).
+- **Bố cục (chế độ sáng Nâu cà phê – Kem ấm, dùng token màu & phông có sẵn, không tràn ngang từ `360px`):**
+  - **Phần đầu trang (`header`):** Nền `--color-brand-primary`, chữ `--color-brand-primary-fg`. Hiển thị tên quán (nếu tên quán rỗng thì hiện `"Thực đơn"`), địa chỉ quán (ẩn dòng nếu rỗng), hướng dẫn gọi món với nhân viên và giờ cập nhật gần nhất (`HH:mm`, `.tabular-nums`).
+  - **Thanh tìm kiếm & nhảy nhanh danh mục (cố định đầu trang `sticky top-0`):**
+    - Ô tìm kiếm món và topping hỗ trợ gõ không dấu tiếng Việt (`min-h-[44px]`), có nút `"Xóa"` (`min-h-[44px] min-w-[44px]`) khi đang có từ khóa.
+    - Hàng chip danh mục cuộn ngang (`min-h-[44px]` mỗi nút) gồm các danh mục có món và chip `"Topping"` (nếu có topping) để cuộn nhanh tới từng khu vực.
+  - **360px / 390px (điện thoại):** Lưới thẻ món `1 cột`, lưới topping `1 cột`, thanh chip danh mục cuộn ngang gọn trong vùng chứa, không tràn ngang toàn trang.
+  - **768px / 1280px (máy tính bảng / máy tính):** Khung nội dung căn giữa `max-w-4xl`, lưới thẻ món `2 cột`, lưới topping `2–3 cột`.
+- **Thành phần chính:**
+  1. **Thẻ món:**
+     - Món không có cỡ: hiển thị tên món và `basePrice` định dạng VND (`.tabular-nums`).
+     - Món có cỡ (`sizes.length > 0`): hiển thị **giá cuối cùng của từng cỡ (`basePrice + extraPrice`)**, không bắt khách tự cộng.
+     - Món hết hàng (`available: false`): nền `--color-surface-disabled`, chữ `--color-text-secondary` đạt tương phản WCAG AA, kèm huy hiệu chữ `"Tạm hết"` (`--color-status-danger-subtle` / `--color-status-danger-text`) — không chỉ dùng màu.
+     - Không hiển thị mã món nội bộ, đơn hàng, thông tin ngân hàng hay số liệu/khuyến mãi/giờ mở cửa tự chế.
+  2. **Khu riêng `"Topping thêm"`:** Liệt kê riêng danh sách topping kèm giá (`.tabular-nums`) và huy hiệu `"Tạm hết"` khi `available: false`.
+- **Thao tác, đồng bộ và API gọi:**
+
+| Thao tác | API | Kết quả trên UI |
+|---|---|---|
+| Mở trang `/menu` | `API-60` `GET /api/v1/public/menu` | Hiển thị tên quán, địa chỉ, danh mục, món và topping |
+| Tự tải lại mỗi `30 giây` (khi tab đang mở) và ngay khi quay lại tab (`visibilitychange`) hoặc có mạng lại (`online`) | `API-60` `GET /api/v1/public/menu` | Tải nền êm: không nhảy trang, không xóa hay mất focus ô tìm kiếm; chặn phản hồi cũ ghi đè phản hồi mới bằng bộ đếm thứ tự + `AbortController` |
+| Gõ tìm kiếm (có dấu hoặc không dấu) | Lọc cục bộ trên dữ liệu đã tải | Lọc đồng thời món và topping theo tên chuẩn hóa không dấu |
+| Chạm chip danh mục / `"Topping"` | Cuộn mượt cục bộ | Cuộn tới đúng khu vực tương ứng (tôn trọng `prefers-reduced-motion`) |
+
+- **Trạng thái hiển thị:**
+  - *Đang tải lần đầu:* khung skeleton mô phỏng ô tìm kiếm, dãy chip danh mục và lưới thẻ món (`aria-busy="true"`).
+  - *Lỗi mạng khi chưa có dữ liệu:* thẻ báo lỗi (`role="alert"`) kèm nút `"Thử lại"` (`min-h-[44px]`).
+  - *Lỗi mạng khi đã có dữ liệu:* **giữ nguyên thực đơn đang hiển thị** và hiện banner cảnh báo (`role="alert"`) *"Thông tin đang hiển thị có thể chưa mới nhất"* kèm nút `"Thử lại"`.
+  - *Thực đơn trống:* thông báo rõ ràng khi chưa có món và topping nào.
+  - *Không tìm thấy món:* thông báo không có kết quả khớp từ khóa kèm nút `"Xóa tìm kiếm"` (`min-h-[44px]`) trả con trỏ về ô tìm kiếm.
+  - *Tên quán rỗng:* tự dùng tiêu đề dự phòng `"Thực đơn"` (và tiêu đề tab `"Thực đơn quán"`).
+- **Khả năng tiếp cận & bàn phím:** Mọi nút và ô nhập đạt tối thiểu `44px`, dùng được đầy đủ bằng bàn phím (`Tab`, `Enter`, `Space`) với viền `:focus-visible`, tương phản màu đạt WCAG AA.
+
+---
+
 ## 3. Luồng chi tiết nghiệp vụ POS (`SCR-02`, `SCR-03`, `SCR-04`)
 
 ### 3.1 Kiểm tra điều kiện mở ca (`INV-1`, `BR-03`)
@@ -875,6 +916,8 @@ Tổ chức gọn theo nhóm để triển khai sạch ở Giai đoạn 3, khôn
 | `src/components/print/receipt-80mm.tsx` | Mới | Mẫu hóa đơn nhiệt 80mm (`@media print`) + hộp thoại xem trước khi in lại | `SCR-04` (dùng trong `SCR-03`) |
 | `src/components/kds/kds-ticket-card.tsx` | Mới | Thẻ phiếu pha chế nền tối, đồng hồ SLA 5/10 phút, nút 1 chạm từng món/cả phiếu, cảnh báo món hủy 10 phút | `SCR-05` |
 | `src/components/kds/out-of-stock-drawer.tsx` | Mới | Ngăn kéo báo hết món / topping 1 chạm trên KDS | `SCR-05` |
+| `src/components/menu/public-menu-view.tsx` | Mới | Giao diện thực đơn công khai cho khách vãng lai (tìm không dấu, nhảy danh mục, giá cuối theo cỡ, khu topping, tự làm mới 30 giây & khi quay lại tab) | `SCR-11` |
+| `src/components/menu/public-menu-utils.ts` | Mới | Hàm thuần chuẩn hóa tìm không dấu, tính giá cuối theo cỡ, định dạng VND, lọc thực đơn và kiểm tra dữ liệu `API-60` | `SCR-11` |
 
 ---
 

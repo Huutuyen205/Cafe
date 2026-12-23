@@ -151,6 +151,7 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | E04-REQ-01..04 | BR-03, 13..15 | SCR-09 | API-50..54 | TC-037..042 | T-040 API và T-041 màn hình đã xong, đã thử trên trình duyệt. Chờ UAT |
 | E04-REQ-05..07 | BR-21 | SCR-10 | API-55..58 | TC-043..045 | T-040 API và T-041 màn hình đã xong, đã thử trên trình duyệt. Chờ UAT |
 | E05-REQ-01..02 | OQ-7 | SCR-11 | API-60 | public-menu.test.ts | Kiểm tra trường công khai, báo hết, dùng chung kết quả và phục hồi sau lỗi |
+| E05-REQ-03 | OQ-7 | SCR-11 | API-60 | public-menu-utils.test.ts và phiếu T-072 | Đã thử ở 360, 390, 768, 1280px. Báo hết cập nhật sau 28,2 giây trong lần đo |
 
 ## 7. Open Question
 

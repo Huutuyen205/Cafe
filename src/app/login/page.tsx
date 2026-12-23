@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { getDefaultRouteForRole } from '@/modules/auth/policy';
@@ -151,6 +152,19 @@ export default function LoginPage() {
             {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>
         </form>
+
+        <div
+          className="pt-3 border-t text-center"
+          style={{ borderColor: 'var(--color-border-subtle)' }}
+        >
+          <Link
+            href="/menu"
+            className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[13px] font-semibold underline-offset-4 hover:underline"
+            style={{ color: 'var(--color-brand-accent-text)' }}
+          >
+            Xem thực đơn
+          </Link>
+        </div>
       </section>
     </main>
   );
