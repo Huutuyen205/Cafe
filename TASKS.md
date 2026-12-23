@@ -30,3 +30,5 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-070 | Tất cả | Supabase đã có đủ bảng, API-60 khớp. Còn kiểm giao dịch trên bản thử riêng | Codex, Claude chuẩn bị kịch bản kiểm BUG-085 | Antigravity | Codex | T-061 | Bị chặn |
 | T-071 | E05-REQ-01..02 | Khách vãng lai: API thực đơn công khai | Claude, Codex | Codex, Antigravity | Antigravity, Codex | T-011 | Xong |
 | T-072 | E05-REQ-01..03 | Khách vãng lai: màn hình thực đơn | Antigravity | Codex | Antigravity, Codex | T-071 | Xong |
+| T-073 | E05-REQ-04 | Thêm cột tùy chọn menu_items.image_key, migration, API ảnh Supabase Storage, nén ảnh và test | Codex | Claude | Codex | T-071 | Xong |
+| T-074 | E05-REQ-04 | Quản lý ảnh trên món đã lưu, ảnh và hình mặc định ở thực đơn khách và POS | Antigravity | Codex | Antigravity | T-073 | Đang làm |

@@ -212,6 +212,7 @@ model Category {
 }
 
 model MenuItem {
+  imageKey                 String?        @unique @map("image_key")
   id                       String         @id @default(cuid())
   category                 Category       @relation("MenuItemCategoryId", fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   categoryId               String         @map("category_id")

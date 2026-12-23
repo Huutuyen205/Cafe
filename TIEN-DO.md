@@ -154,3 +154,7 @@ Hoàng báo đã tạo Supabase và triển khai https://cafe-black-two.vercel.a
 ## T-070 · Kiểm tra Supabase sau khi Hoàng đồng ý
 
 Đã dùng Node pg với TLS xác minh chứng chỉ, truy vấn chỉ đọc trên hai kết nối của dự án được chỉ định. Cả 4 migration đã hoàn tất, mã kiểm tra khớp tệp cục bộ. Đã có chủ quán, dữ liệu bán hàng và khoản thu nên không tạo lại hay nạp mẫu. Node fetch gọi API-60 trên Vercel trả 200. Cả 15 món công khai khớp mã định danh, giá gốc và trạng thái còn hàng. Chưa thử ghi đơn hoặc xác nhận BUG-085, cần môi trường thử tách biệt để chạy kịch bản.
+
+## T-073 · Ảnh món
+
+Đã thêm migration cục bộ, API-61 và thông tin ảnh ở API-10, API-60. Claude đồng ý commit. Đơn vị 138/138, tích hợp 120/120, kiểm thử HTTP với kho mô phỏng đạt. Còn thử trình duyệt T-074. Chưa áp dụng thay đổi lên Supabase và Vercel. Xem docs/ban-giao/T-073-ket-qua.md.

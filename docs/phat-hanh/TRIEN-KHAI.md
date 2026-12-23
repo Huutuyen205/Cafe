@@ -130,3 +130,13 @@ Vercel, Supabase, lịch Task Scheduler, quay lại bản cũ trên máy chủ t
 - [Tạm dừng dự án miễn phí của Supabase](https://supabase.com/kb/faqs/platform/free-project-pausing), [giá Supabase](https://supabase.com/pricing), [danh sách kiểm trước khi chạy thật](https://supabase.com/docs/guides/deployment/going-into-prod)
 - [Supabase với Prisma](https://supabase.com/docs/guides/database/prisma)
 - [Thời gian chạy tối đa của Vercel](https://vercel.com/docs/functions/configuring-functions/duration), [giới hạn sử dụng của Vercel](https://vercel.com/docs/limits/fair-use-guidelines)
+
+## Ảnh thực đơn T-073, T-074
+
+1. Sao lưu trước khi nâng cấp. Áp dụng migration 20261223000000_product_images trước khi đưa code mới lên web. Migration chỉ bổ sung cột tùy chọn và chỉ mục. Bản cũ có thể chạy khi cột này đã tồn tại.
+2. Tạo bucket công khai **menu-images** trong Supabase Storage, chỉ cho lưu image/webp. Không cho khách ghi, sửa hoặc xóa. Chỉ tải ảnh muốn công khai. Người có đường dẫn có thể xem ảnh và bản đã lưu trong bộ nhớ đệm kể cả sau khi bỏ ảnh.
+3. Trên máy chủ cấu hình SUPABASE_URL dạng https://<project-ref>.supabase.co và SUPABASE_SECRET_KEY bằng secret key của đúng dự án. Không dùng publishable/anon key, không đặt tiền tố NEXT_PUBLIC_, không ghi giá trị vào Git hay chat. Tạo bản triển khai mới sau khi cấu hình. Thiếu cấu hình thì các món vẫn hiển thị hình mặc định, lệnh sửa ảnh trả 503.
+4. Mở một món đã lưu bằng tài khoản chủ quán hoặc quản lý. Thử tải, thay, gỡ ảnh trên bản thử và đối chiếu trang khách cùng POS. Không dùng dữ liệu quán thật để thử. Tệp cũ có thể còn trong bộ nhớ đệm. Nếu lỗi dọn tệp hoặc mất kết nối đúng lúc lưu, kiểm tra lại ảnh đang dùng trước khi dọn tệp dư.
+5. Bản sao lưu PostgreSQL chỉ có tên tệp. Sao lưu riêng bucket và phục hồi cùng dữ liệu món. Đối chiếu image_key với tệp trong bucket. Bản sao lưu cũ cần khôi phục với đúng phiên bản migration tương ứng trước khi nâng cấp.
+
+Tham khảo [khóa máy chủ Supabase](https://supabase.com/docs/guides/api/api-keys) và [phục vụ ảnh công khai](https://supabase.com/docs/guides/storage/serving/downloads).

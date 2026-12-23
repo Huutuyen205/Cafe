@@ -30,7 +30,7 @@ export type ItemInput = z.infer<typeof item>;
 export type EditItemInput = z.infer<typeof editItem>;
 export type ModifierInput = z.infer<typeof modifier>;
 export type SizeDto = Required<z.infer<typeof size>>;
-export type ItemDto = Required<Omit<ItemInput, 'sizes' | 'categoryId'>> & { id: string; sizes: SizeDto[]; priceVersion: string };
+export type ItemDto = Required<Omit<ItemInput, 'sizes' | 'categoryId'>> & { id: string; sizes: SizeDto[]; priceVersion: string; imageUrl?: string };
 export type ModifierDto = Required<ModifierInput> & { id: string };
 export type CatalogDto = {
   categories: (Required<CategoryInput> & { id: string; items: ItemDto[] })[];

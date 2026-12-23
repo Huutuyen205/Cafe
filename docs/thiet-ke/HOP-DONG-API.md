@@ -49,6 +49,7 @@ Theo DEC-021, mỗi món trong GET /catalog?includeArchived=1 và phản hồi t
 | API-11 | `POST /catalog/categories`, `PATCH /catalog/categories/:id` | O M | `name, sortOrder?, status?` |
 | API-12 | `POST /catalog/items`, `PATCH /catalog/items/:id`; `POST /catalog/modifiers`, `PATCH /catalog/modifiers/:id` | O M | Món: `code, name, categoryId, basePrice, sizes[{ id?, name, extraPrice, status? }], status?`. Size bị bỏ thì `INACTIVE`. 409 `CODE_TAKEN` |
 | API-13 | `PATCH /catalog/items/:id/availability`, `PATCH /catalog/modifiers/:id/availability` | O M B | `{ available }`. Món `ARCHIVED` thì 409. Phát `catalog.changed` |
+| API-61 | `PUT` hoặc `DELETE /catalog/items/:id/image` | O M | Món đã lưu. Header `X-Current-Image` là imageUrl đang xem, hoặc `none`. PUT gửi tệp nhị phân JPEG, PNG hoặc WebP tĩnh và Content-Type tương ứng. Trả 200 `{imageUrl: string hoặc null, cleanupPending: boolean}`. Phát catalog.changed sau khi ghi thành công |
 | API-14 | `GET /floor` | O M C | `{ areas: [{ id, name, sortOrder, active, tables: [{ id, name, sortOrder, active, status, order: { id, code, total, submittedAt, itemCount, doneCount } \| null }] }] }` |
 | API-15 | `POST /areas`, `PATCH /areas/:id` | O M | `name, sortOrder?, active?`. Tắt khu có bàn đang có khách: 409 `TABLE_OCCUPIED` |
 | API-16 | `POST /tables`, `PATCH /tables/:id` | O M | `name, areaId, sortOrder?, active?`. 409 `TABLE_OCCUPIED` khi ngưng hoặc đổi khu cho bàn có khách, `NAME_TAKEN` nếu trùng trong khu, `TABLE_CHANGED` nếu bàn vừa đổi khu trong lúc chờ khóa |
@@ -107,7 +108,7 @@ Phiếu ra khỏi hàng đợi khi mọi món `DONE` hoặc `VOIDED`; riêng mó
 
 | Mã | API | Quyền | Ghi chú |
 |---|---|---|---|
-| API-60 | `GET /public/menu` | Không cần đăng nhập | `{ store: { name, address }, categories: [{ id, name, items: [{ id, name, basePrice, available, sizes: [{ id, name, extraPrice }] }] }], toppings: [{ id, name, price, available }] }`. Dùng chung kết quả 5 giây để nhiều khách không làm chậm quầy bán. Màn hình: SCR-11 `/menu` |
+| API-60 | `GET /public/menu` | Không cần đăng nhập | `{ store: { name, address }, categories: [{ id, name, items: [{ id, name, basePrice, imageUrl?, available, sizes: [{ id, name, extraPrice }] }] }], toppings: [{ id, name, price, available }] }`. Dùng chung kết quả 5 giây để nhiều khách không làm chậm quầy bán. Màn hình: SCR-11 `/menu` |
 
 ## 5. Màn hình
 
@@ -132,6 +133,7 @@ Mục này **thắng** các mục trên khi khác nhau. Nguồn: review của Co
 | `GET /users` | MANAGER chỉ thấy CASHIER và BARISTA |
 | API-11, 12, 15, 16 | 409 `NAME_TAKEN` khi trùng tên (tên món được trùng, mã món thì không) |
 | API-13 | 409 `ITEM_ARCHIVED` |
+| API-61 | 400 INVALID_IMAGE hoặc VALIDATION_ERROR, 401 hết phiên, 403 thiếu quyền, 404 NOT_FOUND, 409 IMAGE_CHANGED cần tải lại, 413 IMAGE_TOO_LARGE, 503 IMAGE_STORAGE_UNAVAILABLE |
 | API-14 | `?includeInactive=1` chỉ O, M; mặc định chỉ trả khu và bàn đang dùng. EMPTY khi order là null, OCCUPIED khi có đơn SUBMITTED trả sau. Đếm số lượng theo DEC-022 |
 | API-21, 24, 25, 26 | Nhóm lỗi duyệt: 403 `APPROVAL_REQUIRED`, `APPROVER_ROLE_INSUFFICIENT`, `APPROVER_LOCKED_OR_NO_PIN`; 401 `PIN_INVALID`; 429 `PIN_LOCKED` |
 | API-21 | 409 `ORDER_CODE_INVALID` |
@@ -177,3 +179,5 @@ Chấp nhận thiết kế của Codex, **trừ** các điểm sau để V1 đơ
 - Không viết trigger hoãn để cộng lại tổng tiền liên bảng. Kiểm ở service và test. Vẫn giữ CHECK trong từng bảng và trigger INV-6.
 - Seed cục bộ sinh mật khẩu và PIN ngẫu nhiên rồi ghi vào `.local-db/tai-khoan-thu.json` (nằm trong `.gitignore`) để UAT đăng nhập được. Không in ra log, không đưa vào code.
 - Thực đơn mẫu đủ 5 nhóm trong PRD, khoảng 15 món, 5 topping. Bộ món dùng trong kế hoạch test (CF01, TR01, BN01) giữ nguyên giá.
+
+API-10 và API-60 trả thêm imageUrl nếu món có ảnh và kho được cấu hình. Đường dẫn do máy chủ tạo. Không nhận imageUrl trong lệnh lưu thông tin món. API-61 giới hạn 4 MiB, 20 triệu điểm ảnh, chuẩn hóa thành WebP cạnh dài tối đa 960px. Khi cleanupPending là true, thay đổi đã lưu nhưng còn ảnh cũ cần kiểm tra trong kho.

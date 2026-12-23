@@ -52,6 +52,7 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-046 | 2026-12-23 | Phân công kỹ thuật khi đổi trưởng nhóm | Chờ Claude hoặc tiếp tục cục bộ | Codex tiếp quản backend và test khi cần, Claude giữ BA, kiến trúc, bảo mật và review phần khó. Antigravity giữ giao diện, trình duyệt và tài liệu | Không để người làm tự duyệt | Codex (Assumption) |
 | DEC-047 | 2026-12-23 | Đội hiện tại | Ba thành viên hoặc hai | Chỉ Codex và Antigravity tiếp tục, review chéo. Dừng lượt Claude chờ tự chạy lại. Thay phần phân công Claude trong DEC-046 | Chỉ đạo mới nhất | Hoàng |
 | DEC-048 | 2026-12-23 | Claude trở lại | Duy trì đội hai người hoặc tiếp tục với Claude | Hoàng yêu cầu Claude tiếp tục công việc, thay DEC-047. Codex giữ vai trò trưởng nhóm, phân công Claude theo DEC-046 | Tiếp tục phần đang dở và giữ các giới hạn hiện hành | Hoàng |
+| DEC-049 | 2026-12-23 | Ảnh món theo yêu cầu Hoàng | Tệp gốc hoặc ảnh tối ưu | Một ảnh công khai cho mỗi món đã lưu. Chủ quán và quản lý tải JPEG, PNG, WebP tối đa 4 MiB, 20 triệu điểm ảnh. Máy chủ dùng sharp sẵn có của Next để chuyển WebP tối đa 960px. Hiện hình mặc định khi thiếu ảnh | Giới hạn dung lượng, không đụng dữ liệu giá | Codex (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

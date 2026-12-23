@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@/generated/prisma/client';
+import { imageUrl } from './image-storage';
 import { getDb } from '@/server/db';
 import { writeAuditLog } from '@/server/audit';
 import { AppError } from '@/server/errors';
@@ -11,18 +12,19 @@ type Tx = Prisma.TransactionClient;
 const categoryFields = { id: true, name: true, sortOrder: true, status: true } as const;
 const modifierFields = { id: true, name: true, price: true, status: true } as const;
 const itemFields = (all: boolean) => ({
-  id: true, code: true, name: true, basePrice: true, status: true,
+  id: true, imageKey: true, code: true, name: true, basePrice: true, status: true,
   sizeOptionMenuItemIdRows: {
     where: all ? {} : { status: 'ACTIVE' },
     select: { id: true, name: true, extraPrice: true, status: true },
     orderBy: [{ extraPrice: 'asc' }, { id: 'asc' }],
   },
 } as const satisfies Prisma.MenuItemSelect);
-function itemDto({ sizeOptionMenuItemIdRows: sizes, ...item }: Prisma.MenuItemGetPayload<{ select: ReturnType<typeof itemFields> }>) {
+function itemDto({ imageKey, sizeOptionMenuItemIdRows: sizes, ...item }: Prisma.MenuItemGetPayload<{ select: ReturnType<typeof itemFields> }>) {
   // Use the ordered price snapshot, independent of stock changes and clock precision.
   const snapshot = [item.id, item.basePrice, sizes.map(s => [s.id, s.name, s.extraPrice, s.status])];
   const priceVersion = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  return { ...item, sizes, priceVersion };
+  const url = imageUrl(imageKey);
+  return { ...item, sizes, priceVersion, ...(url && { imageUrl: url }) };
 }
 
 export async function catalog(all: boolean, limitMs = 0): Promise<CatalogDto> {

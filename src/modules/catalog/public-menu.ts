@@ -6,7 +6,7 @@ import { catalog } from './service';
 export type PublicMenuDto = {
   store: { name: string; address: string };
   categories: { id: string; name: string; items: {
-    id: string; name: string; basePrice: number; available: boolean;
+    id: string; name: string; basePrice: number; imageUrl?: string; available: boolean;
     sizes: { id: string; name: string; extraPrice: number }[];
   }[] }[];
   toppings: { id: string; name: string; price: number; available: boolean }[];
@@ -24,7 +24,7 @@ async function load(): Promise<PublicMenuDto> {
   return {
     store: { name, address },
     categories: categories.filter(c => c.items.length).map(c => ({ id: c.id, name: c.name, items: c.items.map(i => ({
-      id: i.id, name: i.name, basePrice: i.basePrice, available: i.status === 'AVAILABLE',
+      id: i.id, name: i.name, ...(i.imageUrl && { imageUrl: i.imageUrl }), basePrice: i.basePrice, available: i.status === 'AVAILABLE',
       sizes: i.sizes.map(s => ({ id: s.id, name: s.name, extraPrice: s.extraPrice })),
     })) })),
     toppings: modifiers.map(m => ({ id: m.id, name: m.name, price: m.price, available: m.status === 'AVAILABLE' })),

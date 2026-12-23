@@ -120,6 +120,7 @@ E01-REQ-01 đến 12: xem [epic 1](../../_bmad-output/initiative-cafe-pos/ticket
 | E05-REQ-01 | Khách xem thực đơn không cần đăng nhập | Thấy tên quán, danh mục, món, giá theo cỡ, topping. Không thấy mã món, đơn, tài khoản ngân hàng hay dữ liệu nội bộ |
 | E05-REQ-02 | Khách biết món nào đang hết | Món hoặc topping hết ghi rõ "Tạm hết". Báo hết ở quầy thì trang khách đổi trong 40 giây |
 | E05-REQ-03 | Dùng tốt trên điện thoại | Từ 360px không tràn ngang, nút tối thiểu 44px, có trạng thái đang tải, lỗi mạng và thử lại |
+| E05-REQ-04 | Hoàng đồng ý thêm ảnh món | Chủ quán và quản lý tải, thay và bỏ ảnh. Khách và POS thấy ảnh hoặc hình mặc định. Ảnh tự nén và tải khi cần. Không đổi giá hay đơn cũ |
 
 Bản này chỉ xem, khách gọi món với nhân viên. Khách tự gọi món đang ở giai đoạn 2 của PRD, xem OQ-7.
 
@@ -152,6 +153,7 @@ Cột Test và Trạng thái được cập nhật ở Giai đoạn 3.
 | E04-REQ-05..07 | BR-21 | SCR-10 | API-55..58 | TC-043..045 | T-040 API và T-041 màn hình đã xong, đã thử trên trình duyệt. Chờ UAT |
 | E05-REQ-01..02 | OQ-7 | SCR-11 | API-60 | public-menu.test.ts | Kiểm tra trường công khai, báo hết, dùng chung kết quả và phục hồi sau lỗi |
 | E05-REQ-03 | OQ-7 | SCR-11 | API-60 | public-menu-utils.test.ts và phiếu T-072 | Đã thử ở 360, 390, 768, 1280px. Báo hết cập nhật sau 28,2 giây trong lần đo |
+| E05-REQ-04 | DEC-049 | SCR-03, SCR-06, SCR-11 | API-10, API-60, API-61 | product-image.test.ts | T-073 thử quyền, nén, thay và gỡ ảnh, lỗi kho và tranh chấp trên máy cục bộ. T-074 kiểm tra trình duyệt |
 
 ## 7. Open Question
 
