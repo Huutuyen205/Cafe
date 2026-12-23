@@ -162,3 +162,16 @@ Hoàng báo đã tạo Supabase và triển khai https://cafe-black-two.vercel.a
 ## T-074 · Ảnh trong quản trị, trang khách và POS
 
 Đã kiểm tra chéo và thử tải PNG, thay JPEG, gỡ ảnh, từ chối SVG và ảnh trên 4 MiB trên máy thử. Màn hình 390px và 1280px không tràn ngang. Tổng 140/140 bài đơn vị, 120/120 bài tích hợp, lint và build 41/41. Xem phiếu T-074. Chờ G3 cho ảnh món. Trước khi đưa lên Vercel cần migration mới, bucket menu-images và hai biến cấu hình máy chủ. Không dùng ảnh mẫu làm ảnh thật cho quán.
+
+## 23/12/2026 · Bàn giao cho Antigravity (Gemini) và bản vá tương thích trước migration (`fix(T-073)`)
+
+Hoàng chuyển toàn bộ phần code chính sang cho Antigravity (Gemini); Claude và Codex đã dừng. Tiếp nhận 4 tệp chưa commit của Codex (đã được Claude review tĩnh, kết luận nên commit và không có lỗi chặn) nhằm bảo đảm thực đơn và tạo đơn POS vẫn hoạt động bình thường khi Supabase chưa chạy migration `20261223000000_product_images`.
+
+Antigravity đã chạy kiểm tra đầy đủ (không sửa 4 tệp mã/test của Codex):
+- `npm run lint`: mã thoát `0` (`0` cảnh báo, `0` lỗi trên `213` tệp).
+- `npm run typecheck`: mã thoát `0`.
+- `npm run test:unit`: mã thoát `0` (`13/13` tệp, `140/140` bài đạt).
+- `npm run test:integration -- --maxWorkers=2`: mã thoát `0` (`24/24` tệp, `121/121` bài đạt, gồm `4/4` bài trong `product-image.test.ts`). Ghi nhận 1 lỗi ngẫu nhiên có sẵn ở `tests/integration/auth.test.ts` trong lượt chạy đầu (không liên quan T-073), lượt chạy lại toàn bộ đạt `121/121`.
+- `npm run build`: mã thoát `0` (`41/41` trang).
+
+Ghi nhận góp ý không chặn từ review của Claude trong phiếu `docs/ban-giao/T-073-ket-qua.md`. Còn chờ Hoàng: chạy migration `20261223000000_product_images`, tạo bucket `menu-images`, cấu hình `SUPABASE_URL` và `SUPABASE_SECRET_KEY` trên Vercel để bật tải ảnh; chuẩn bị Supabase thử tách biệt cho `T-070` / `BUG-085`.

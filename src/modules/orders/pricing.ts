@@ -22,7 +22,8 @@ export async function priceItems(tx: Prisma.TransactionClient, items: ItemInput[
   }
 
   const menu = await tx.menuItem.findMany({ where: { id: { in: ids } },
-    include: { category: true, sizeOptionMenuItemIdRows: true } });
+    select: { id: true, categoryId: true, name: true, basePrice: true, status: true,
+      category: { select: { status: true } }, sizeOptionMenuItemIdRows: true } });
   const toppings = await tx.modifier.findMany({ where: { id: { in: modifierIds } } });
   const byId = new Map(toppings.map(t => [t.id, t]));
   const unavailable = new Set<string>();

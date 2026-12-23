@@ -11,8 +11,18 @@ import type { CatalogDto, CategoryInput, EditItemInput, ItemInput, ModifierInput
 type Tx = Prisma.TransactionClient;
 const categoryFields = { id: true, name: true, sortOrder: true, status: true } as const;
 const modifierFields = { id: true, name: true, price: true, status: true } as const;
-const itemFields = (all: boolean) => ({
-  id: true, imageKey: true, code: true, name: true, basePrice: true, status: true,
+// A web deployment can precede the optional photo migration.
+export async function hasImageColumn(db: Pick<Tx, '$queryRaw'>) {
+  if (!process.env.SUPABASE_URL) return false;
+  const rows = await db.$queryRaw<{ ready: boolean }[]>`SELECT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid='public.menu_items'::regclass AND attname='image_key' AND NOT attisdropped
+  ) AS ready`;
+  return rows[0]?.ready === true;
+}
+
+const itemFields = (all: boolean, withImage: boolean) => ({
+  id: true, imageKey: withImage, code: true, name: true, basePrice: true, status: true,
   sizeOptionMenuItemIdRows: {
     where: all ? {} : { status: 'ACTIVE' },
     select: { id: true, name: true, extraPrice: true, status: true },
@@ -23,12 +33,13 @@ function itemDto({ imageKey, sizeOptionMenuItemIdRows: sizes, ...item }: Prisma.
   // Use the ordered price snapshot, independent of stock changes and clock precision.
   const snapshot = [item.id, item.basePrice, sizes.map(s => [s.id, s.name, s.extraPrice, s.status])];
   const priceVersion = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-  const url = imageUrl(imageKey);
+  const url = imageUrl(imageKey ?? null);
   return { ...item, sizes, priceVersion, ...(url && { imageUrl: url }) };
 }
 
 export async function catalog(all: boolean, limitMs = 0): Promise<CatalogDto> {
   const db = getDb();
+  const withImage = await hasImageColumn(db);
   const queries = [
     db.category.findMany({
       where: all ? {} : { status: 'ACTIVE' },
@@ -37,7 +48,7 @@ export async function catalog(all: boolean, limitMs = 0): Promise<CatalogDto> {
         ...categoryFields,
         menuItemCategoryIdRows: {
           where: all ? {} : { status: { not: 'ARCHIVED' } },
-          orderBy: [{ name: 'asc' }, { id: 'asc' }], select: itemFields(all),
+          orderBy: [{ name: 'asc' }, { id: 'asc' }], select: itemFields(all, withImage),
         },
       },
     }),
@@ -136,7 +147,7 @@ async function writeItem(tx: Tx, write: () => Promise<{ id: string }>, sizes?: I
     throw error;
   }
   if (sizes) await saveSizes(tx, saved.id, sizes);
-  const item = itemDto(await tx.menuItem.findUniqueOrThrow({ where: saved, select: itemFields(true) }));
+  const item = itemDto(await tx.menuItem.findUniqueOrThrow({ where: saved, select: itemFields(true, await hasImageColumn(tx)) }));
   if (item.sizes.some(s => s.status === 'ACTIVE' && BigInt(item.basePrice) + BigInt(s.extraPrice) > 2147483647n))
     invalid('Giá món cộng phụ thu kích cỡ vượt giới hạn.');
   return item;
@@ -154,7 +165,7 @@ export async function updateItem(tx: Tx, { sizes, priceVersion, ...data }: EditI
   if (data.categoryId) await checkCategory(tx, data.categoryId);
   if (sizes !== undefined || data.basePrice !== undefined) {
     await tx.$queryRaw`SELECT id FROM menu_items WHERE id=${id} FOR UPDATE`;
-    const current = await tx.menuItem.findUniqueOrThrow({ where: { id }, select: itemFields(true) });
+    const current = await tx.menuItem.findUniqueOrThrow({ where: { id }, select: itemFields(true, false) });
     before = itemDto(current);
     if (priceVersion !== itemDto(current).priceVersion)
       throw new AppError(409, 'PRICE_VERSION_CONFLICT', 'Giá hoặc kích cỡ đã thay đổi. Vui lòng tải lại món trước khi sửa.');

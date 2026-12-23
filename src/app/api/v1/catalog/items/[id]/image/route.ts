@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { change } from '@/modules/catalog/service';
+import { change, hasImageColumn } from '@/modules/catalog/service';
 import { compressImage, imageUrl, removeImage, requireStorage, uploadImage } from '@/modules/catalog/image-storage';
 import { requireSession } from '@/server/session';
 import { getDb } from '@/server/db';
@@ -16,9 +16,11 @@ async function save(request: Request, context: Context, upload: boolean) {
     const expected = request.headers.get('X-Current-Image');
     if (!expected || !id || id.includes('\0'))
       throw new AppError(400, 'VALIDATION_ERROR', 'Thiếu thông tin món hoặc ảnh hiện tại.');
+    requireStorage();
+    if (!await hasImageColumn(getDb()))
+      throw new AppError(503, 'IMAGE_STORAGE_UNAVAILABLE', 'Chưa cập nhật cơ sở dữ liệu cho ảnh món.');
     const item = await getDb().menuItem.findUnique({ where: { id }, select: { imageKey: true } });
     if (!item) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy món.');
-    requireStorage();
     if (expected !== (imageUrl(item.imageKey) ?? 'none') || (!upload && !item.imageKey)) throw conflict();
 
     // Keep network and image processing outside the row lock.

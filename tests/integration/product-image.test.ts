@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import { getDb } from '@/server/db';
 import { createDbSession } from '@/server/session';
 import { PUT, DELETE } from '@/app/api/v1/catalog/items/[id]/image/route';
-import { catalog } from '@/modules/catalog/service';
+import { catalog, createItem, updateItem } from '@/modules/catalog/service';
+import { priceItems } from '@/modules/orders/pricing';
 import { publicMenu } from '@/modules/catalog/public-menu';
 
 const jar = vi.hoisted(() => ({ token: '' }));
@@ -98,4 +99,28 @@ it('accepts just one concurrent edit and keeps its object', async () => {
   expect(results.map(r => r.status).sort()).toEqual([200, 409]);
   const saved = await db.menuItem.findUniqueOrThrow({ where: { id: 'B' } });
   expect([...files.keys()]).toEqual([saved.imageKey]);
+});
+
+it('keeps the catalog and POS usable before the photo migration', async () => {
+  // This suite has its own disposable database. Hide the new column without deleting data.
+  await db.$executeRaw`ALTER TABLE menu_items RENAME COLUMN image_key TO pending_image_key`;
+  try {
+    const group = (await catalog(false, 3000)).categories[0]!;
+    expect(group.items[0]).not.toHaveProperty('imageUrl');
+    expect((await PUT(request(), ctx('A'))).status).toBe(503);
+    expect(fakeStorage).not.toHaveBeenCalled();
+    const actor = await db.user.findFirstOrThrow({ where: { role: 'OWNER' } });
+    const created = await db.$transaction(tx => createItem(tx, {
+      categoryId: group.id, name: 'Test', basePrice: 10000, code: 'OLD', sizes: [],
+    }, actor.id));
+    await db.$transaction(tx => updateItem(tx, {
+      basePrice: 12000, priceVersion: created.priceVersion,
+    }, created.id, actor.id));
+    const result = await db.$transaction(tx => priceItems(tx, [
+      { menuItemId: created.id, quantity: 2, modifierIds: [] },
+    ]));
+    expect(result.subtotal).toBe(24000);
+  } finally {
+    await db.$executeRaw`ALTER TABLE menu_items RENAME COLUMN pending_image_key TO image_key`;
+  }
 });
