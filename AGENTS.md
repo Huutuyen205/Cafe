@@ -13,10 +13,10 @@ Chủ dự án (Product Owner): Hoàng. Trả lời bằng tiếng Việt, dễ 
 
 | AI | Vai trò chính |
 |---|---|
-| Claude | BA, Architect / Tech Lead, Security, Backend và Database, test tự động, sửa lỗi, DevOps |
-| Codex | Trưởng nhóm từ 23/12/2026, điều phối, backend, database, API, test tự động và review độc lập phần của AI khác |
+| Claude | Tạm nghỉ theo lệnh Hoàng ngày 23/12/2026. Không gọi hoặc chờ Claude. |
+| Codex | Trưởng nhóm từ 23/12/2026, điều phối, BA, kiến trúc, bảo mật, backend, database, API, test tự động và review độc lập phần của AI khác |
 | Antigravity (Gemini) | UX/UI, Frontend, thử trình duyệt, Tài liệu hướng dẫn |
-| Cả ba | Đóng vai người dùng khi UAT, đổi actor theo vòng |
+| Codex và Antigravity | Đóng vai người dùng khi UAT, đổi actor theo vòng |
 | Hoàng | Product Owner: duyệt cổng, chốt yêu cầu, quyết khi AI bất đồng |
 
 ## Luật bắt buộc

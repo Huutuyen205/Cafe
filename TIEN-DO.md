@@ -126,3 +126,5 @@ Hết việc trong TASKS.md. Dừng ở G5, chờ Hoàng chốt G4 rồi G5. Ch�
 ## 23/12/2026 · Bàn giao điều phối
 
 Hoàng chuyển vai trò trưởng nhóm cho Codex theo DEC-045. Tiếp nhận các thay đổi chưa commit của Claude và Antigravity cho BUG-085 và T-071, T-072. T-070 bị chặn vì cần Supabase. Chỉ chạy PostgreSQL trong workspace. G4 và G5 vẫn chờ Hoàng.
+
+Hoàng chốt đội hai thành viên theo DEC-047. Codex điều phối và làm backend, Antigravity làm frontend và thử trình duyệt. Hai bên review chéo. Đã dừng lượt Claude chờ tự chạy lại.
