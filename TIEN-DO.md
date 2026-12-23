@@ -150,3 +150,7 @@ Claude đã gửi kịch bản kiểm tra BUG-085. Codex lưu tại docs/ban-gia
 ## Bản Vercel do Hoàng triển khai
 
 Hoàng báo đã tạo Supabase và triển khai https://cafe-black-two.vercel.app/login/. Codex kiểm tra bằng HTTP GET công khai với Node fetch, không chạy JavaScript trên trang. /login/ chuyển hướng 308 sang /login. /login trả 200, có biểu mẫu đăng nhập nhưng HTML không có liên kết /menu. /menu trả 404. Nhánh cục bộ đã có trang này từ commit 369be27. Chưa xác minh phiên bản trên Vercel hoặc kết nối Supabase. Không đăng nhập, không chạy giao dịch. T-070 và BUG-085 còn mở.
+
+## T-070 · Kiểm tra Supabase sau khi Hoàng đồng ý
+
+Đã dùng Node pg với TLS xác minh chứng chỉ, truy vấn chỉ đọc trên hai kết nối của dự án được chỉ định. Cả 4 migration đã hoàn tất, mã kiểm tra khớp tệp cục bộ. Đã có chủ quán, dữ liệu bán hàng và khoản thu nên không tạo lại hay nạp mẫu. Node fetch gọi API-60 trên Vercel trả 200. Cả 15 món công khai khớp mã định danh, giá gốc và trạng thái còn hàng. Chưa thử ghi đơn hoặc xác nhận BUG-085, cần môi trường thử tách biệt để chạy kịch bản.
