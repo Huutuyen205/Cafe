@@ -7,12 +7,12 @@ Trạng thái: Bản đề xuất, chờ Hoàng duyệt.
 | # | Vị trí | AI phụ trách | AI review | Lý do phân công |
 |---|---|---|---|---|
 | 1 | Product Owner | **Hoàng** | | Chỉ người thật quyết được quán cần gì |
-| 2 | Điều phối (PM) | Claude | Hoàng | Giữ toàn cảnh, chia việc, tổng hợp |
+| 2 | Điều phối (PM) | Codex | Hoàng | Giữ toàn cảnh, chia việc, tổng hợp |
 | 3 | Business Analyst | Claude | Codex | Cần suy luận, tìm mâu thuẫn trong yêu cầu |
 | 4 | Architect / Tech Lead | Claude | Codex | Quyết định ảnh hưởng toàn hệ thống |
 | 5 | UX/UI Designer | Antigravity | Claude | Có trình duyệt để xem trực tiếp kết quả |
 | 6 | Frontend | Antigravity | Claude | Liền mạch với phần thiết kế |
-| 7 | Backend / Database | Claude | Codex khi cần, Antigravity kiểm | Theo phân công của Hoàng ngày 22/12/2026 |
+| 7 | Backend / Database | Codex, Claude | Antigravity hoặc AI không làm phần đó | Một người sửa mã mỗi lúc |
 | 8 | QA Lead / Tester | Claude | Antigravity | Claude viết test tự động. Antigravity thử trình duyệt và kiểm phần Claude làm |
 | 9 | Security | Claude | Codex, Antigravity | Claude nay cũng viết backend nên phần này phải có review độc lập |
 | 10 | DevOps | Claude | Codex khi cần | Làm việc nhiều với lệnh và cấu hình |
@@ -57,14 +57,14 @@ Nếu dự án đã có tài liệu tương ứng (trong `_bmad-output` hoặc n
 | 4. UAT | Đóng vai người dùng, họp, sửa lỗi | Cả ba | `UAT.md`, `BUGS.md` | **G4** |
 | 5. Phát hành | Bảo mật, triển khai, hướng dẫn | Cả ba theo vai | Bản phát hành | **G5** |
 
-Tại mỗi cổng, Claude báo cáo: đã xong gì, chưa xong gì, rủi ro, Open Question, và **đúng những điều cần Hoàng quyết**. Sau đó dừng.
+Tại mỗi cổng, Codex báo cáo: đã xong gì, chưa xong gì, rủi ro, Open Question, và **đúng những điều cần Hoàng quyết**. Sau đó dừng.
 
 ### Vòng lặp của Giai đoạn 3 (cho từng chức năng)
 1. BA rà yêu cầu, chốt tiêu chí nghiệm thu
 2. QA viết test case trước khi code
 3. Backend làm dữ liệu, API và unit test. Phần Claude làm do Antigravity kiểm, Codex review độc lập khi liên quan tiền, quyền hoặc khóa dữ liệu
-4. Frontend làm màn hình theo hợp đồng API. Claude review
-5. Tester chạy test. Phần backend do Antigravity test, phần giao diện do Claude test
+4. Frontend làm màn hình theo hợp đồng API. Codex hoặc Claude review
+5. Tester chạy test. Phần backend do Antigravity test, phần giao diện do Claude hoặc Codex test
 6. Sửa lỗi theo mục 6
 7. Cập nhật RTM, commit, dừng ở G3
 
@@ -115,14 +115,14 @@ Tại mỗi cổng, Claude báo cáo: đã xong gì, chưa xong gì, rủi ro, O
 | 2 | AI vừa kiểm tra | AI còn lại |
 | 3 | AI còn lại | Hoàng |
 
-Thứ tự xoay: Claude → Antigravity → Claude. Codex không sửa mã, chỉ cho ý kiến độc lập khi Claude gọi.
+Codex điều phối sửa lỗi theo chuyên môn. Người khác kiểm tra và đóng lỗi. Tối đa ba vòng.
 Trạng thái: `Mới → Đang sửa → Chờ kiểm tra → Đóng`, hoặc `Mở lại`.
 
 ## 7. Họp
 
-"Họp" nghĩa là Claude thu ý kiến độc lập của từng AI rồi tổng hợp:
+"Họp" nghĩa là Codex thu ý kiến độc lập của từng AI rồi tổng hợp:
 1. Mỗi AI nêu ý kiến **trước khi** đọc ý kiến của AI khác
-2. Claude ghi: điểm đồng ý, điểm bất đồng, bằng chứng của từng bên
+2. Codex ghi: điểm đồng ý, điểm bất đồng, bằng chứng của từng bên
 3. Bất đồng về kỹ thuật: thử bằng test hoặc bản chạy thử nếu được
 4. Bất đồng về nghiệp vụ, phạm vi, chi phí: **Hoàng quyết**
 5. Ghi kết luận vào `DECISIONS.md`

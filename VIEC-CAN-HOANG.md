@@ -13,3 +13,4 @@
 | 9 | Giữ việc dùng dịch vụ trả phí, thay đổi tệp ngoài workspace, dùng DB bên ngoài và các thao tác Git reset cứng, clean hoặc ép buộc ngoài phạm vi phiên này | Hoàng đã loại trừ | Chỉ kiểm thử với PostgreSQL trong workspace, không thực hiện mục 2 trong phiên này |
 | 10 | Nếu từng dùng seed cũ ngoài máy thử, thay thông tin đăng nhập và PIN liên quan | Lịch sử Git có giá trị mặc định cũ, chưa xác minh đã sử dụng ở đâu | Không truy cập hệ thống ngoài workspace hoặc sửa lịch sử Git |
 | 11 | Chọn gói Supabase, Vercel, và máy chạy sao lưu hằng ngày | Dịch vụ trả phí và thiết bị của quán | Chưa triển khai và chưa đặt lịch sao lưu được, xem docs/phat-hanh/TRIEN-KHAI.md |
+| 12 | T-070 và BUG-085 còn thiếu kiểm chứng Supabase | Giới hạn hiện tại chỉ cho phép database trong workspace | Chưa xác nhận giao dịch ở độ trễ thực tế của Supabase. Không triển khai |

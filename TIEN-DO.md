@@ -122,3 +122,7 @@ Antigravity viết docs/phat-hanh/HUONG-DAN-SU-DUNG.md kèm 15 ảnh. Claude đ�
 Claude chạy thử bản build bằng `node --import tsx .local-db/dien-tap.ts` với database mới: đạt từ tạo Chủ quán đến bán và thu tiền. Lần chạy trước báo 400 ở bước tạo món do script gửi thừa trường, không phải lỗi ứng dụng. Từ lần `node .local-db/check-nhanh.mjs` gần nhất (mã 0, đơn vị 130/130, tích hợp 110/110, build 40/40) chỉ có tài liệu thay đổi.
 
 Hết việc trong TASKS.md. Dừng ở G5, chờ Hoàng chốt G4 rồi G5. Chưa push, chưa deploy.
+
+## 23/12/2026 · Bàn giao điều phối
+
+Hoàng chuyển vai trò trưởng nhóm cho Codex theo DEC-045. Tiếp nhận các thay đổi chưa commit của Claude và Antigravity cho BUG-085 và T-071, T-072. T-070 bị chặn vì cần Supabase. Chỉ chạy PostgreSQL trong workspace. G4 và G5 vẫn chờ Hoàng.

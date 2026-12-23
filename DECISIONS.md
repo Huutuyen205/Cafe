@@ -48,6 +48,8 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-042 | 2026-12-23 | Phạm vi nhật ký của BUG-017 | Mọi thay đổi thực đơn / chỉ giá | Ghi giá cũ và mới của món, cỡ, topping, cùng phần nhân sự đã đổi. Không ghi báo hết món | Đủ để truy trách nhiệm về tiền và quyền, nhật ký không bị loãng | Claude (Assumption) |
 | DEC-043 | 2026-12-23 | Hoàng chưa tự chạy luồng chính nên G4 chưa chốt | Dừng chờ / chuẩn bị trước Giai đoạn 5 | Chỉ chuẩn bị tài liệu và phần làm được trên máy của T-060 đến T-062, vì Hoàng dặn làm tiếp hết TASKS.md và không hỏi. Không push, không deploy, dừng ở G5 | Không mất thời gian chờ, chưa có gì phát hành ra ngoài | Claude (Assumption) |
 | DEC-044 | 2026-12-23 | Chống dồn đăng nhập | Chặn theo địa chỉ mạng / giới hạn lượt chạy cùng lúc | 3 lượt chạy, 20 lượt chờ mỗi tiến trình, quá thì 503 LOGIN_BUSY. Chặn theo địa chỉ mạng để lúc triển khai | Không cần tin vào tiêu đề địa chỉ mạng khi chưa biết nơi chạy | Claude (Assumption) |
+| DEC-045 | 2026-12-23 | Chuyển trưởng nhóm | Giữ phân công cũ hoặc giao Codex | Hoàng giao Codex điều phối từ T-070 đến T-072 và các việc tiếp theo. Thay phần nghỉ và điều phối ở DEC-037, DEC-038 | Duy trì review chéo khi Claude hết hạn mức | Hoàng |
+| DEC-046 | 2026-12-23 | Phân công kỹ thuật khi đổi trưởng nhóm | Chờ Claude hoặc tiếp tục cục bộ | Codex tiếp quản backend và test khi cần, Claude giữ BA, kiến trúc, bảo mật và review phần khó. Antigravity giữ giao diện, trình duyệt và tài liệu | Không để người làm tự duyệt | Codex (Assumption) |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 
