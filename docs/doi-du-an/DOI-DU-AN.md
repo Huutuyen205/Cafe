@@ -1,8 +1,8 @@
 # Đội dự án Cafe POS
 
-**Phân công hiện hành theo DEC-047 ngày 23/12/2026**
+**Phân công hiện hành theo DEC-048 ngày 23/12/2026**
 
-Chỉ Codex và Antigravity làm việc. Codex làm trưởng nhóm và nhận phần kỹ thuật của Claude. Antigravity kiểm tra độc lập phần Codex thực hiện và ngược lại. Các dòng nhắc Claude bên dưới lưu phân công trước đây, kể cả ba vòng UAT đã kết thúc. Không giao việc hay chờ Claude.
+Codex giữ vai trò trưởng nhóm, phụ trách backend, database, API và test tự động. Claude tiếp tục BA, kiến trúc, bảo mật và review độc lập. Antigravity phụ trách giao diện, kiểm thử trình duyệt và tài liệu. Phân công này thay các dòng khác bên dưới nếu có khác biệt.
 
 ## 1. Vị trí và phân công
 

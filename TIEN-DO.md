@@ -140,3 +140,7 @@ Antigravity đã duyệt phần giới hạn giao dịch chống ghi trùng và 
 ## T-072 · Trang /menu
 
 Antigravity đã thử màn hình khách ở bốn kích thước. Codex review độc lập và đồng ý commit. Giá hiển thị theo cỡ, tìm không dấu và nhãn Tạm hết cập nhật sau 28,2 giây trong lần đo. Đạt 138/138 bài đơn vị, lint và build 41/41. Xem giới hạn kiểm thử tích hợp tại T-071 và phiếu docs/ban-giao/T-072-ket-qua.md. Chờ Hoàng duyệt G3 cho thực đơn khách, G4 và G5 còn mở. Không push hay triển khai.
+
+## 23/12/2026 · Claude trở lại
+
+Theo DEC-048, Codex giữ vai trò trưởng nhóm. Orca xác nhận Claude nhận phần chuẩn bị kịch bản kiểm chứng BUG-085 thuộc T-070. Chưa truy cập Supabase. Giữ nguyên trạng thái cổng duyệt và kết quả T-071, T-072.

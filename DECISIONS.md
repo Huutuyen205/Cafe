@@ -51,6 +51,7 @@ Các dòng "Claude (Assumption)" do AI tự chọn theo lệnh "không hỏi" c�
 | DEC-045 | 2026-12-23 | Chuyển trưởng nhóm | Giữ phân công cũ hoặc giao Codex | Hoàng giao Codex điều phối từ T-070 đến T-072 và các việc tiếp theo. Thay phần nghỉ và điều phối ở DEC-037, DEC-038 | Duy trì review chéo khi Claude hết hạn mức | Hoàng |
 | DEC-046 | 2026-12-23 | Phân công kỹ thuật khi đổi trưởng nhóm | Chờ Claude hoặc tiếp tục cục bộ | Codex tiếp quản backend và test khi cần, Claude giữ BA, kiến trúc, bảo mật và review phần khó. Antigravity giữ giao diện, trình duyệt và tài liệu | Không để người làm tự duyệt | Codex (Assumption) |
 | DEC-047 | 2026-12-23 | Đội hiện tại | Ba thành viên hoặc hai | Chỉ Codex và Antigravity tiếp tục, review chéo. Dừng lượt Claude chờ tự chạy lại. Thay phần phân công Claude trong DEC-046 | Chỉ đạo mới nhất | Hoàng |
+| DEC-048 | 2026-12-23 | Claude trở lại | Duy trì đội hai người hoặc tiếp tục với Claude | Hoàng yêu cầu Claude tiếp tục công việc, thay DEC-047. Codex giữ vai trò trưởng nhóm, phân công Claude theo DEC-046 | Tiếp tục phần đang dở và giữ các giới hạn hiện hành | Hoàng |
 
 ## Đối chiếu giả định sau review của Claude ngày 22/12/2026
 

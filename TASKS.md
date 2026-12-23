@@ -27,6 +27,6 @@ Trạng thái: `Chờ | Đang làm | Chờ review | Chờ test | Xong | Bị ch�
 | T-060 | NFR-03 | Báo cáo bảo mật | Claude | Codex, Antigravity | | T-050 | Xong |
 | T-061 | NFR-06 | Triển khai, sao lưu, quay lại bản cũ | Claude | Codex | | T-050 | Xong |
 | T-062 | | Hướng dẫn sử dụng theo actor | Antigravity | Claude | | T-050 | Xong |
-| T-070 | Tất cả | Tạo bảng và kiểm toàn bộ tính năng trên Supabase thử nghiệm | Codex tiếp nhận | Antigravity | Codex | T-061 | Bị chặn |
+| T-070 | Tất cả | Tạo bảng và kiểm toàn bộ tính năng trên Supabase thử nghiệm | Codex, Claude chuẩn bị kịch bản kiểm BUG-085 | Antigravity | Codex | T-061 | Bị chặn |
 | T-071 | E05-REQ-01..02 | Khách vãng lai: API thực đơn công khai | Claude, Codex | Codex, Antigravity | Antigravity, Codex | T-011 | Xong |
 | T-072 | E05-REQ-01..03 | Khách vãng lai: màn hình thực đơn | Antigravity | Codex | Antigravity, Codex | T-071 | Xong |
