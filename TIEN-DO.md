@@ -146,3 +146,7 @@ Antigravity đã thử màn hình khách ở bốn kích thước. Codex review 
 Theo DEC-048, Codex giữ vai trò trưởng nhóm. Orca xác nhận Claude nhận phần chuẩn bị kịch bản kiểm chứng BUG-085 thuộc T-070. Chưa truy cập Supabase. Giữ nguyên trạng thái cổng duyệt và kết quả T-071, T-072.
 
 Claude đã gửi kịch bản kiểm tra BUG-085. Codex lưu tại docs/ban-giao/T-070-kiem-cuc-bo.md. Chưa chạy kịch bản mới, chưa thay đổi tiêu chí nghiệm thu.
+
+## Bản Vercel do Hoàng triển khai
+
+Hoàng báo đã tạo Supabase và triển khai https://cafe-black-two.vercel.app/login/. Codex kiểm tra bằng HTTP GET công khai với Node fetch, không chạy JavaScript trên trang. /login/ chuyển hướng 308 sang /login. /login trả 200, có biểu mẫu đăng nhập nhưng HTML không có liên kết /menu. /menu trả 404. Nhánh cục bộ đã có trang này từ commit 369be27. Chưa xác minh phiên bản trên Vercel hoặc kết nối Supabase. Không đăng nhập, không chạy giao dịch. T-070 và BUG-085 còn mở.
