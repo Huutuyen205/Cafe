@@ -144,3 +144,5 @@ Antigravity đã thử màn hình khách ở bốn kích thước. Codex review 
 ## 23/12/2026 · Claude trở lại
 
 Theo DEC-048, Codex giữ vai trò trưởng nhóm. Orca xác nhận Claude nhận phần chuẩn bị kịch bản kiểm chứng BUG-085 thuộc T-070. Chưa truy cập Supabase. Giữ nguyên trạng thái cổng duyệt và kết quả T-071, T-072.
+
+Claude đã gửi kịch bản kiểm tra BUG-085. Codex lưu tại docs/ban-giao/T-070-kiem-cuc-bo.md. Chưa chạy kịch bản mới, chưa thay đổi tiêu chí nghiệm thu.
