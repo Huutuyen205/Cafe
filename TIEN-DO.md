@@ -132,3 +132,7 @@ Hoàng chốt đội hai thành viên theo DEC-047. Codex điều phối và là
 ## T-071 · Thực đơn công khai
 
 Codex và Antigravity đã kiểm tra chéo API-60, đóng BUG-086 và BUG-087. Giới hạn truy vấn chỉ áp dụng cho thực đơn khách. Đạt 138/138 bài đơn vị, 117/117 bài tích hợp nhưng lệnh thoát 1 khi tắt PostgreSQL quá 60 giây. Nhật ký xác nhận cụm đã dừng. Chạy nhóm liên quan 17/17 mã 0, có cảnh báo Vitest đóng tiến trình chậm. Lint và build 41/41 mã 0. Xem docs/ban-giao/T-071-review-codex.md.
+
+## T-070 · Phần cục bộ BUG-085
+
+Antigravity đã duyệt phần giới hạn giao dịch chống ghi trùng và hai bài kiểm thử sau sửa. Cả hai đạt. T-070 bị chặn và BUG-085 còn mở đến khi có kiểm chứng trên Supabase. Xem docs/ban-giao/T-070-kiem-cuc-bo.md.

@@ -11,6 +11,11 @@ type Input = {
   body: unknown;
   authorize?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
+// BUG-085: one command runs dozens of queries and passes Prisma's default 5 s when the database is far away.
+// With 2 s to get a connection this stays under the 15 s the till waits. PostgreSQL enforces
+// the limits too, so a blocked command gives its connection back.
+const LIMIT_MS = 12_000;
+const LOCK_MS = 8_000;
 type Result = { status: number; body: Prisma.InputJsonObject };
 
 function canonical(value: unknown): unknown {
@@ -37,6 +42,8 @@ export async function withIdempotency(
   const requestHash = createHash('sha256').update(JSON.stringify(canonical(input.body))).digest('hex');
   const userId = input.userId;
   return getDb().$transaction(async tx => {
+    await tx.$executeRaw`SELECT set_config('lock_timeout', ${String(LOCK_MS)}, true),
+      set_config('statement_timeout', ${String(LIMIT_MS)}, true)`;
     await input.authorize?.(tx);
     // Under READ COMMITTED a competing insert waits for the first transaction.
     const claim = await tx.idempotencyKey.createMany({
@@ -54,5 +61,5 @@ export async function withIdempotency(
     if (result.status < 200 || result.status > 299) throw new Error('Expected successful command');
     await tx.idempotencyKey.update({ where: { key }, data: { httpStatus: result.status, response: result.body } });
     return result;
-  }, { isolationLevel: 'ReadCommitted' });
+  }, { isolationLevel: 'ReadCommitted', maxWait: 2_000, timeout: LIMIT_MS });
 }
